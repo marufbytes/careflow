@@ -1,0 +1,110 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PATIENT
+  DOCTOR
+  ADMIN
+}
+
+enum AppointmentStatus {
+  BOOKED
+  CHECKED_IN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  RESCHEDULE_REQUIRED
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  passwordHash  String
+  fullName      String
+  role          Role           @default(PATIENT)
+  createdAt     DateTime       @default(now())
+
+  doctorProfile Doctor?
+  appointments  Appointment[]  @relation("PatientAppointments")
+  auditLogs     AuditLog[]
+  notifications Notification[]
+}
+
+model Branch {
+  id        String     @id @default(uuid())
+  name      String
+  address   String
+  createdAt DateTime   @default(now())
+
+  doctors   Doctor[]
+  slots     TimeSlot[]
+}
+
+model Doctor {
+  id             String     @id @default(uuid())
+  userId         String     @unique
+  branchId       String
+  specialization String
+
+  user           User       @relation(fields: [userId], references: [id])
+  branch         Branch     @relation(fields: [branchId], references: [id])
+  slots          TimeSlot[]
+}
+
+model TimeSlot {
+  id          String       @id @default(uuid())
+  doctorId    String
+  branchId    String
+  startTime   DateTime
+  endTime     DateTime
+  isAvailable Boolean      @default(true)
+
+  doctor      Doctor       @relation(fields: [doctorId], references: [id])
+  branch      Branch       @relation(fields: [branchId], references: [id])
+  appointment Appointment?
+
+  @@unique([doctorId, startTime])
+}
+
+model Appointment {
+  id          String            @id @default(uuid())
+  slotId      String            @unique
+  patientId   String
+  status      AppointmentStatus @default(BOOKED)
+  queueNumber Int
+  version     Int               @default(1) // Optimistic locking
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  slot        TimeSlot          @relation(fields: [slotId], references: [id])
+  patient     User              @relation("PatientAppointments", fields: [patientId], references: [id])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  action     String   // e.g., "BOOK_APPOINTMENT", "CANCEL_SCHEDULE"
+  entityType String   // e.g., "Appointment"
+  entityId   String
+  oldValue   Json?
+  newValue   Json?
+  createdAt  DateTime @default(now())
+
+  actor      User     @relation(fields: [actorId], references: [id])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+}
