@@ -24,7 +24,8 @@ const BRANCHES = [
   },
   {
     name: 'Uttara Branch',
-    address: 'House 12, Road 7, Sector 4, Uttara Model Town, Dhaka 1230, Bangladesh',
+    address:
+      'House 12, Road 7, Sector 4, Uttara Model Town, Dhaka 1230, Bangladesh',
   },
 ] as const;
 
@@ -49,8 +50,16 @@ const USERS: Array<{
     role: Role.DOCTOR,
     doctor: { specialization: 'Internal Medicine', branch: 'Uttara Branch' },
   },
-  { email: 'patient1@careflow.com', fullName: 'Tanvir Hossain', role: Role.PATIENT },
-  { email: 'patient2@careflow.com', fullName: 'Farhana Akter', role: Role.PATIENT },
+  {
+    email: 'patient1@careflow.com',
+    fullName: 'Tanvir Hossain',
+    role: Role.PATIENT,
+  },
+  {
+    email: 'patient2@careflow.com',
+    fullName: 'Farhana Akter',
+    role: Role.PATIENT,
+  },
 ];
 
 // Slot start times (Dhaka local, HH:mm) per doctor, per day. 3 per doctor/day.
@@ -71,10 +80,16 @@ function dhakaDate(dayOffset: number): string {
   }).format(now);
 }
 
-async function findOrCreateBranch(name: string, address: string): Promise<Branch> {
+async function findOrCreateBranch(
+  name: string,
+  address: string,
+): Promise<Branch> {
   const existing = await prisma.branch.findFirst({ where: { name } });
   if (existing) {
-    return prisma.branch.update({ where: { id: existing.id }, data: { address } });
+    return prisma.branch.update({
+      where: { id: existing.id },
+      data: { address },
+    });
   }
   return prisma.branch.create({ data: { name, address } });
 }
@@ -91,27 +106,41 @@ async function main(): Promise<void> {
 
   // 2. Users (+ Doctor profiles)
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
-  const doctorIdByEmail = new Map<string, { doctorId: string; branchId: string }>();
+  const doctorIdByEmail = new Map<
+    string,
+    { doctorId: string; branchId: string }
+  >();
 
   for (const u of USERS) {
     const user = await prisma.user.upsert({
       where: { email: u.email },
       update: { fullName: u.fullName, role: u.role, passwordHash },
-      create: { email: u.email, fullName: u.fullName, role: u.role, passwordHash },
+      create: {
+        email: u.email,
+        fullName: u.fullName,
+        role: u.role,
+        passwordHash,
+      },
     });
 
     if (u.doctor) {
       const branch = branchByName.get(u.doctor.branch)!;
       const doctor = await prisma.doctor.upsert({
         where: { userId: user.id },
-        update: { specialization: u.doctor.specialization, branchId: branch.id },
+        update: {
+          specialization: u.doctor.specialization,
+          branchId: branch.id,
+        },
         create: {
           userId: user.id,
           specialization: u.doctor.specialization,
           branchId: branch.id,
         },
       });
-      doctorIdByEmail.set(u.email, { doctorId: doctor.id, branchId: branch.id });
+      doctorIdByEmail.set(u.email, {
+        doctorId: doctor.id,
+        branchId: branch.id,
+      });
     }
   }
   console.log(`  ✔ Users: ${USERS.length} (doctors: ${doctorIdByEmail.size})`);
@@ -124,7 +153,9 @@ async function main(): Promise<void> {
       const { doctorId, branchId } = doctorIdByEmail.get(email)!;
       for (const time of times) {
         const startTime = new Date(`${date}T${time}:00${DHAKA_UTC_OFFSET}`);
-        const endTime = new Date(startTime.getTime() + SLOT_DURATION_MINUTES * 60 * 1000);
+        const endTime = new Date(
+          startTime.getTime() + SLOT_DURATION_MINUTES * 60 * 1000,
+        );
         await prisma.timeSlot.upsert({
           where: { doctorId_startTime: { doctorId, startTime } },
           // Don't touch isAvailable on re-runs so existing bookings stay consistent.

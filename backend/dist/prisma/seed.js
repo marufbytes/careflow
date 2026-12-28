@@ -63,8 +63,16 @@ const USERS = [
         role: client_1.Role.DOCTOR,
         doctor: { specialization: 'Internal Medicine', branch: 'Uttara Branch' },
     },
-    { email: 'patient1@careflow.com', fullName: 'Tanvir Hossain', role: client_1.Role.PATIENT },
-    { email: 'patient2@careflow.com', fullName: 'Farhana Akter', role: client_1.Role.PATIENT },
+    {
+        email: 'patient1@careflow.com',
+        fullName: 'Tanvir Hossain',
+        role: client_1.Role.PATIENT,
+    },
+    {
+        email: 'patient2@careflow.com',
+        fullName: 'Farhana Akter',
+        role: client_1.Role.PATIENT,
+    },
 ];
 const SLOT_TIMES = {
     'dr.rahman@careflow.com': ['09:00', '09:30', '10:00'],
@@ -82,7 +90,10 @@ function dhakaDate(dayOffset) {
 async function findOrCreateBranch(name, address) {
     const existing = await prisma.branch.findFirst({ where: { name } });
     if (existing) {
-        return prisma.branch.update({ where: { id: existing.id }, data: { address } });
+        return prisma.branch.update({
+            where: { id: existing.id },
+            data: { address },
+        });
     }
     return prisma.branch.create({ data: { name, address } });
 }
@@ -99,20 +110,31 @@ async function main() {
         const user = await prisma.user.upsert({
             where: { email: u.email },
             update: { fullName: u.fullName, role: u.role, passwordHash },
-            create: { email: u.email, fullName: u.fullName, role: u.role, passwordHash },
+            create: {
+                email: u.email,
+                fullName: u.fullName,
+                role: u.role,
+                passwordHash,
+            },
         });
         if (u.doctor) {
             const branch = branchByName.get(u.doctor.branch);
             const doctor = await prisma.doctor.upsert({
                 where: { userId: user.id },
-                update: { specialization: u.doctor.specialization, branchId: branch.id },
+                update: {
+                    specialization: u.doctor.specialization,
+                    branchId: branch.id,
+                },
                 create: {
                     userId: user.id,
                     specialization: u.doctor.specialization,
                     branchId: branch.id,
                 },
             });
-            doctorIdByEmail.set(u.email, { doctorId: doctor.id, branchId: branch.id });
+            doctorIdByEmail.set(u.email, {
+                doctorId: doctor.id,
+                branchId: branch.id,
+            });
         }
     }
     console.log(`  ✔ Users: ${USERS.length} (doctors: ${doctorIdByEmail.size})`);

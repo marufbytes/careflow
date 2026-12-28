@@ -25,5 +25,5 @@ async function bootstrap() {
     console.log(`CareFlow API running on http://localhost:${port}`);
     console.log(`Swagger docs at http://localhost:${port}/api/docs`);
 }
-bootstrap();
+void bootstrap();
 //# sourceMappingURL=main.js.map

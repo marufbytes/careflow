@@ -5,6 +5,8 @@ import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { DirectoryModule } from './directory/directory.module';
+import { AppointmentsModule } from './appointments/appointments.module';
+import { LogsModule } from './logs/logs.module';
 
 @Module({
   imports: [
@@ -13,6 +15,8 @@ import { DirectoryModule } from './directory/directory.module';
     PrismaModule,
     AuthModule,
     DirectoryModule,
+    AppointmentsModule,
+    LogsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
