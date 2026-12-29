@@ -51,6 +51,12 @@ export class RegisterDto {
   @IsString()
   specialization?: string;
 
+  @ApiPropertyOptional({ example: 'Room 101' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  roomNumber?: string;
+
   @ApiPropertyOptional({ description: 'Optional branch requested by a doctor' })
   @IsOptional()
   @IsString()

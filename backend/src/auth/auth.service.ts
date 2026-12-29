@@ -30,6 +30,7 @@ export class AuthService {
     }
 
     const role = dto.role ?? Role.PATIENT;
+    let requestedBranchName: string | null = null;
     if (role === Role.DOCTOR) {
       if (
         dto.scheduleStartTime &&
@@ -45,6 +46,7 @@ export class AuthService {
         if (!branch) {
           throw new NotFoundException('Requested branch not found');
         }
+        requestedBranchName = branch.name;
       }
     }
 
@@ -63,13 +65,24 @@ export class AuthService {
         await tx.doctor.create({
           data: {
             userId: createdUser.id,
-            branchId: dto.requestedBranchId ?? null,
+            requestedBranchId: dto.requestedBranchId ?? null,
             specialization: dto.specialization?.trim() ?? '',
-            scheduleStartTime: dto.scheduleStartTime ?? null,
-            scheduleEndTime: dto.scheduleEndTime ?? null,
+            requestedRoomNumber: dto.roomNumber?.trim() || null,
+            requestedScheduleStartTime: dto.scheduleStartTime ?? null,
+            requestedScheduleEndTime: dto.scheduleEndTime ?? null,
             approvalStatus: DoctorApprovalStatus.PENDING,
           },
         });
+        const owners = await tx.user.findMany({
+          where: { role: Role.OWNER },
+          select: { id: true },
+        });
+        if (owners.length > 0) {
+          const requestSummary = `${createdUser.fullName} submitted a doctor registration request. Branch: ${requestedBranchName ?? 'not selected'}; room: ${dto.roomNumber?.trim() || 'not specified'}; time: ${dto.scheduleStartTime ?? 'not specified'} - ${dto.scheduleEndTime ?? 'not specified'}.`;
+          await tx.notification.createMany({
+            data: owners.map((owner) => ({ userId: owner.id, message: requestSummary })),
+          });
+        }
       }
       return createdUser;
     });

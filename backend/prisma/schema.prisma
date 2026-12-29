@@ -15,6 +15,7 @@ enum Role {
 
 enum DoctorApprovalStatus {
   PENDING
+  CHANGES_REQUESTED
   APPROVED
   REJECTED
 }
@@ -29,13 +30,13 @@ enum AppointmentStatus {
 }
 
 model User {
-  id            String         @id @default(uuid())
-  email         String         @unique
-  passwordHash  String
-  fullName      String
-  age           Int?
-  role          Role           @default(PATIENT)
-  createdAt     DateTime       @default(now())
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  age          Int?
+  role         Role     @default(PATIENT)
+  createdAt    DateTime @default(now())
 
   doctorProfile Doctor?
   appointments  Appointment[]  @relation("PatientAppointments")
@@ -44,39 +45,46 @@ model User {
 }
 
 model Branch {
-  id        String     @id @default(uuid())
+  id        String   @id @default(uuid())
   name      String
   address   String
-  createdAt DateTime   @default(now())
+  createdAt DateTime @default(now())
 
-  doctors   Doctor[]
-  slots     TimeSlot[]
+  doctors        Doctor[]   @relation("DoctorBranch")
+  doctorRequests Doctor[]   @relation("DoctorRequestBranch")
+  slots          TimeSlot[]
 }
 
 model Doctor {
-  id                   String               @id @default(uuid())
-  userId               String               @unique
-  branchId             String?
-  specialization       String
-  roomNumber           String?
-  scheduleStartTime    String?
-  scheduleEndTime      String?
-  approvalStatus       DoctorApprovalStatus @default(APPROVED)
-  slotDurationMinutes  Int                  @default(15)
+  id                         String               @id @default(uuid())
+  userId                     String               @unique
+  branchId                   String?
+  requestedBranchId          String?
+  specialization             String
+  roomNumber                 String?
+  requestedRoomNumber        String?
+  scheduleStartTime          String?
+  scheduleEndTime            String?
+  requestedScheduleStartTime String?
+  requestedScheduleEndTime   String?
+  ownerRequestNote           String?
+  approvalStatus             DoctorApprovalStatus @default(APPROVED)
+  slotDurationMinutes        Int                  @default(15)
 
-  user                 User                 @relation(fields: [userId], references: [id])
-  branch               Branch?              @relation(fields: [branchId], references: [id])
-  slots                TimeSlot[]
+  user            User       @relation(fields: [userId], references: [id])
+  branch          Branch?    @relation("DoctorBranch", fields: [branchId], references: [id])
+  requestedBranch Branch?    @relation("DoctorRequestBranch", fields: [requestedBranchId], references: [id])
+  slots           TimeSlot[]
 }
 
 model TimeSlot {
-  id          String       @id @default(uuid())
+  id          String   @id @default(uuid())
   doctorId    String
   branchId    String
   startTime   DateTime
   endTime     DateTime
-  isAvailable Boolean      @default(true)
-  isCancelled Boolean      @default(false)
+  isAvailable Boolean  @default(true)
+  isCancelled Boolean  @default(false)
 
   doctor      Doctor       @relation(fields: [doctorId], references: [id])
   branch      Branch       @relation(fields: [branchId], references: [id])
@@ -95,21 +103,21 @@ model Appointment {
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
-  slot        TimeSlot          @relation(fields: [slotId], references: [id])
-  patient     User              @relation("PatientAppointments", fields: [patientId], references: [id])
+  slot    TimeSlot @relation(fields: [slotId], references: [id])
+  patient User     @relation("PatientAppointments", fields: [patientId], references: [id])
 }
 
 model AuditLog {
   id         String   @id @default(uuid())
   actorId    String
-  action     String   // e.g., "BOOK_APPOINTMENT", "CANCEL_SCHEDULE"
-  entityType String   // e.g., "Appointment"
+  action     String // e.g., "BOOK_APPOINTMENT", "CANCEL_SCHEDULE"
+  entityType String // e.g., "Appointment"
   entityId   String
   oldValue   Json?
   newValue   Json?
   createdAt  DateTime @default(now())
 
-  actor      User     @relation(fields: [actorId], references: [id])
+  actor User @relation(fields: [actorId], references: [id])
 }
 
 model Notification {
@@ -119,5 +127,5 @@ model Notification {
   isRead    Boolean  @default(false)
   createdAt DateTime @default(now())
 
-  user      User     @relation(fields: [userId], references: [id])
+  user User @relation(fields: [userId], references: [id])
 }

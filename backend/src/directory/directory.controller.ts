@@ -20,6 +20,7 @@ import { CreateBranchDto } from './dto/create-branch.dto';
 import { ApprovalDto } from './dto/approval.dto';
 import { JoinRequestDto } from './dto/join-request.dto';
 import { SlotDurationDto } from './dto/slot-duration.dto';
+import { RequestChangesDto } from './dto/request-changes.dto';
 import { DirectoryService } from './directory.service';
 
 @ApiTags('Directory')
@@ -107,6 +108,26 @@ export class DirectoryController {
     @Req() req: { user: JwtUser },
   ) {
     return this.directoryService.updateDoctorApproval(id, dto, req.user.id);
+  }
+
+  @Patch('doctors/:id/request-changes')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER)
+  requestDoctorChanges(
+    @Param('id') id: string,
+    @Body() dto: RequestChangesDto,
+    @Req() req: { user: JwtUser },
+  ) {
+    return this.directoryService.requestDoctorChanges(id, req.user.id, dto);
+  }
+
+  @Patch('doctors/me/join-request/cancel')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.DOCTOR)
+  cancelDoctorRequest(@Req() req: { user: JwtUser }) {
+    return this.directoryService.cancelDoctorRequest(req.user.id);
   }
 
   @Patch('doctors/me/slot-duration')

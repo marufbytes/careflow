@@ -28,6 +28,7 @@ describe('DirectoryService doctor approvals & room clash detection', () => {
         createMany: jest.fn(),
       },
       notification: { create: jest.fn() },
+      user: { findMany: jest.fn().mockResolvedValue([{ id: 'owner-1' }, { id: 'owner-2' }]) },
       auditLog: { create: jest.fn() },
     };
     prisma = {
@@ -115,6 +116,50 @@ describe('DirectoryService doctor approvals & room clash detection', () => {
     await expect(
       service.checkRoomClash('branch-1', 'Room 101', '14:00', '10:00'),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('marks a request as changes requested, notifies the doctor, and audits it', async () => {
+    await service.requestDoctorChanges(
+      'doctor-1',
+      'owner-1',
+      { note: 'Please choose a different room time.' },
+    );
+
+    expect(tx.doctor.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'doctor-1' },
+      data: {
+        approvalStatus: DoctorApprovalStatus.CHANGES_REQUESTED,
+        ownerRequestNote: 'Please choose a different room time.',
+      },
+    }));
+    expect(tx.notification.create).toHaveBeenCalledWith({
+      data: {
+        userId: 'doctor-user-1',
+        message: expect.stringContaining('Please choose a different room time.'),
+      },
+    });
+    expect(tx.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: 'REQUEST_DOCTOR_CHANGES' }),
+    }));
+  });
+
+  it('cancels a change request and restores the current approved schedule', async () => {
+    const updated = await service.cancelDoctorRequest('doctor-user-1');
+
+    expect(updated.approvalStatus).toBe(DoctorApprovalStatus.APPROVED);
+    expect(tx.doctor.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        approvalStatus: DoctorApprovalStatus.APPROVED,
+        requestedBranchId: null,
+        requestedRoomNumber: null,
+        requestedScheduleStartTime: null,
+        requestedScheduleEndTime: null,
+        ownerRequestNote: null,
+      }),
+    }));
+    expect(tx.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: 'CANCEL_DOCTOR_REQUEST' }),
+    }));
   });
 
   it('generates a doctor schedule for the requested date when no slots exist', async () => {
