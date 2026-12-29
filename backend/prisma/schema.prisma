@@ -86,16 +86,16 @@ model TimeSlot {
   isAvailable Boolean  @default(true)
   isCancelled Boolean  @default(false)
 
-  doctor      Doctor       @relation(fields: [doctorId], references: [id])
-  branch      Branch       @relation(fields: [branchId], references: [id])
-  appointment Appointment?
+  doctor       Doctor        @relation(fields: [doctorId], references: [id])
+  branch       Branch        @relation(fields: [branchId], references: [id])
+  appointments Appointment[]
 
   @@unique([doctorId, startTime])
 }
 
 model Appointment {
   id          String            @id @default(uuid())
-  slotId      String            @unique
+  slotId      String
   patientId   String
   status      AppointmentStatus @default(BOOKED)
   queueNumber Int
@@ -105,6 +105,8 @@ model Appointment {
 
   slot    TimeSlot @relation(fields: [slotId], references: [id])
   patient User     @relation("PatientAppointments", fields: [patientId], references: [id])
+
+  @@index([slotId])
 }
 
 model AuditLog {

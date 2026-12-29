@@ -65,19 +65,28 @@ export class AppointmentsService {
           // 1. Make sure the slot exists and is free
           const slot = await tx.timeSlot.findUnique({
             where: { id: dto.slotId },
-            include: { appointment: { select: { id: true } } },
           });
           if (!slot) {
             throw new NotFoundException('Time slot not found.');
           }
-          if (!slot.isAvailable || slot.isCancelled || slot.appointment) {
+          if (!slot.isAvailable || slot.isCancelled) {
             throw new ConflictException('This time slot is unavailable.');
           }
 
-          // 2. Queue number = appointments this doctor already has that day + 1
+          // 2. Atomically claim the slot to prevent concurrent double-booking
+          const reserved = await tx.timeSlot.updateMany({
+            where: { id: slot.id, isAvailable: true, isCancelled: false },
+            data: { isAvailable: false },
+          });
+          if (reserved.count === 0) {
+            throw new ConflictException('This time slot is unavailable.');
+          }
+
+          // 3. Queue number = active appointments this doctor already has that day + 1
           const { start, end } = getDhakaDayRange(slot.startTime);
           const existingCount = await tx.appointment.count({
             where: {
+              status: { not: AppointmentStatus.CANCELLED },
               slot: {
                 doctorId: slot.doctorId,
                 startTime: { gte: start, lt: end },
@@ -86,9 +95,7 @@ export class AppointmentsService {
           });
           const queueNumber = existingCount + 1;
 
-          // 3. Create the appointment and mark the slot as taken.
-          // Appointment.slotId is unique, so if two patients book the same slot
-          // at the same moment, the second insert fails with Prisma error P2002.
+          // 4. Create the appointment
           const created = await tx.appointment.create({
             data: {
               slotId: slot.id,
@@ -100,12 +107,7 @@ export class AppointmentsService {
             include: appointmentInclude,
           });
 
-          await tx.timeSlot.update({
-            where: { id: slot.id },
-            data: { isAvailable: false },
-          });
-
-          // 4. Audit log
+          // 5. Audit log
           await tx.auditLog.create({
             data: {
               actorId: patientId,
@@ -228,6 +230,82 @@ export class AppointmentsService {
 
     this.emitQueueUpdate(result.slot.doctorId);
     return result;
+  }
+
+  // ───────────────────── Patient cancel appointment ─────────────────────
+
+  async cancelByPatient(id: string, patientId: string) {
+    const cancelled = await this.prisma.$transaction(
+      async (tx) => {
+        const appointment = await tx.appointment.findUnique({
+          where: { id },
+          include: {
+            slot: { include: { doctor: true } },
+            patient: { select: { fullName: true } },
+          },
+        });
+        if (!appointment) {
+          throw new NotFoundException('Appointment not found.');
+        }
+        if (appointment.patientId !== patientId) {
+          throw new ForbiddenException(
+            'You can only cancel your own appointments.',
+          );
+        }
+        if (appointment.status !== AppointmentStatus.BOOKED) {
+          throw new ConflictException(
+            'Only booked appointments can be cancelled.',
+          );
+        }
+
+        const updated = await tx.appointment.update({
+          where: { id: appointment.id },
+          data: {
+            status: AppointmentStatus.CANCELLED,
+            version: { increment: 1 },
+          },
+          include: appointmentInclude,
+        });
+
+        // Re-open the slot only if the doctor did not emergency-cancel it
+        if (!appointment.slot.isCancelled) {
+          await tx.timeSlot.updateMany({
+            where: { id: appointment.slotId, isCancelled: false },
+            data: { isAvailable: true },
+          });
+        }
+
+        await tx.auditLog.create({
+          data: {
+            actorId: patientId,
+            action: 'CANCEL_APPOINTMENT',
+            entityType: 'Appointment',
+            entityId: appointment.id,
+            oldValue: {
+              status: appointment.status,
+              slotId: appointment.slotId,
+            },
+            newValue: { status: AppointmentStatus.CANCELLED },
+          },
+        });
+
+        if (appointment.slot.doctor?.userId) {
+          const patientName = appointment.patient?.fullName ?? 'A patient';
+          await tx.notification.create({
+            data: {
+              userId: appointment.slot.doctor.userId,
+              message: `${patientName} cancelled their appointment (Queue #${appointment.queueNumber}). The time slot is available again.`,
+            },
+          });
+        }
+
+        return updated;
+      },
+      { maxWait: 10000, timeout: 15000 },
+    );
+
+    this.emitQueueUpdate(cancelled.slot.doctorId);
+    return cancelled;
   }
 
   // ───────────────────── Status update (optimistic locking) ─────────────────────

@@ -22,7 +22,7 @@ describe('AppointmentsService', () => {
       },
       auditLog: { create: jest.fn() },
       doctor: { findUnique: jest.fn() },
-      notification: { createMany: jest.fn() },
+      notification: { create: jest.fn(), createMany: jest.fn() },
     };
     service = new AppointmentsService(prisma as PrismaService);
     jest.spyOn(service, 'getQueue').mockResolvedValue({
@@ -56,12 +56,79 @@ describe('AppointmentsService', () => {
     prisma.timeSlot.findUnique.mockResolvedValue({
       isAvailable: true,
       isCancelled: true,
-      appointment: null,
     });
 
     await expect(
       service.book('patient-1', { slotId: 'slot-1' } as any),
     ).rejects.toThrow(new ConflictException('This time slot is unavailable.'));
+  });
+
+  it('frees the slot on patient cancellation so another patient can re-book it', async () => {
+    const slotState = {
+      id: 'slot-1',
+      doctorId: 'doctor-1',
+      startTime: new Date(),
+      isAvailable: false,
+      isCancelled: false,
+      doctor: { id: 'doctor-1', userId: 'doctor-user-1' },
+    };
+
+    prisma.appointment.findUnique.mockResolvedValue({
+      id: 'appointment-1',
+      patientId: 'patient-1',
+      slotId: 'slot-1',
+      status: AppointmentStatus.BOOKED,
+      queueNumber: 1,
+      patient: { fullName: 'Tanvir Hossain' },
+      slot: slotState,
+    });
+    prisma.appointment.update.mockResolvedValue({
+      id: 'appointment-1',
+      status: AppointmentStatus.CANCELLED,
+      slot: slotState,
+    });
+    prisma.timeSlot.updateMany.mockImplementation(async ({ where, data }: any) => {
+      if (where.id === 'slot-1' && data.isAvailable === true && !slotState.isCancelled) {
+        slotState.isAvailable = true;
+        return { count: 1 };
+      }
+      if (where.id === 'slot-1' && where.isAvailable === true && slotState.isAvailable && !slotState.isCancelled) {
+        slotState.isAvailable = false;
+        return { count: 1 };
+      }
+      return { count: 0 };
+    });
+
+    // 1. Patient 1 cancels their BOOKED appointment
+    const cancelled = await service.cancelByPatient('appointment-1', 'patient-1');
+    expect(cancelled.status).toBe(AppointmentStatus.CANCELLED);
+    expect(slotState.isAvailable).toBe(true);
+    expect(prisma.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: 'CANCEL_APPOINTMENT' }),
+      }),
+    );
+    expect(prisma.notification.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ userId: 'doctor-user-1' }),
+      }),
+    );
+
+    // 2. Patient 2 successfully re-books the exact same slot
+    prisma.timeSlot.findUnique.mockResolvedValue({ ...slotState });
+    prisma.appointment.count.mockResolvedValue(0);
+    prisma.appointment.create.mockResolvedValue({
+      id: 'appointment-2',
+      slotId: 'slot-1',
+      patientId: 'patient-2',
+      status: AppointmentStatus.BOOKED,
+      queueNumber: 1,
+      slot: slotState,
+    });
+
+    const rebooked = await service.book('patient-2', { slotId: 'slot-1' });
+    expect(rebooked.id).toBe('appointment-2');
+    expect(slotState.isAvailable).toBe(false);
   });
 
   it('reschedules a patient appointment into an available slot and audits the change', async () => {

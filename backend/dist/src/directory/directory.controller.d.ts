@@ -4,6 +4,7 @@ import { CreateBranchDto } from './dto/create-branch.dto';
 import { ApprovalDto } from './dto/approval.dto';
 import { JoinRequestDto } from './dto/join-request.dto';
 import { SlotDurationDto } from './dto/slot-duration.dto';
+import { RequestChangesDto } from './dto/request-changes.dto';
 import { DirectoryService } from './directory.service';
 export declare class DirectoryController {
     private directoryService;
@@ -50,12 +51,17 @@ export declare class DirectoryController {
         id: string;
         roomNumber: string | null;
         specialization: string;
+        requestedRoomNumber: string | null;
         scheduleStartTime: string | null;
         scheduleEndTime: string | null;
+        requestedScheduleStartTime: string | null;
+        requestedScheduleEndTime: string | null;
+        ownerRequestNote: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
         branchId: string | null;
+        requestedBranchId: string | null;
     })[]>;
     getDoctorRequests(): import("@prisma/client").Prisma.PrismaPromise<({
         branch: {
@@ -68,16 +74,27 @@ export declare class DirectoryController {
             email: string;
             fullName: string;
         };
+        requestedBranch: {
+            name: string;
+            id: string;
+            address: string;
+            createdAt: Date;
+        } | null;
     } & {
         id: string;
         roomNumber: string | null;
         specialization: string;
+        requestedRoomNumber: string | null;
         scheduleStartTime: string | null;
         scheduleEndTime: string | null;
+        requestedScheduleStartTime: string | null;
+        requestedScheduleEndTime: string | null;
+        ownerRequestNote: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
         branchId: string | null;
+        requestedBranchId: string | null;
     })[]>;
     getMyDoctor(req: {
         user: JwtUser;
@@ -88,16 +105,27 @@ export declare class DirectoryController {
             address: string;
             createdAt: Date;
         } | null;
+        requestedBranch: {
+            name: string;
+            id: string;
+            address: string;
+            createdAt: Date;
+        } | null;
     } & {
         id: string;
         roomNumber: string | null;
         specialization: string;
+        requestedRoomNumber: string | null;
         scheduleStartTime: string | null;
         scheduleEndTime: string | null;
+        requestedScheduleStartTime: string | null;
+        requestedScheduleEndTime: string | null;
+        ownerRequestNote: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
         branchId: string | null;
+        requestedBranchId: string | null;
     }) | null, null, import("@prisma/client/runtime/library").DefaultArgs, import("@prisma/client").Prisma.PrismaClientOptions>;
     getDoctorSlots(doctorId: string, date?: string): Promise<{
         id: string;
@@ -136,12 +164,17 @@ export declare class DirectoryController {
         id: string;
         roomNumber: string | null;
         specialization: string;
+        requestedRoomNumber: string | null;
         scheduleStartTime: string | null;
         scheduleEndTime: string | null;
+        requestedScheduleStartTime: string | null;
+        requestedScheduleEndTime: string | null;
+        ownerRequestNote: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
         branchId: string | null;
+        requestedBranchId: string | null;
     }>;
     requestToJoin(dto: JoinRequestDto, req: {
         user: JwtUser;
@@ -152,16 +185,27 @@ export declare class DirectoryController {
             address: string;
             createdAt: Date;
         } | null;
+        requestedBranch: {
+            name: string;
+            id: string;
+            address: string;
+            createdAt: Date;
+        } | null;
     } & {
         id: string;
         roomNumber: string | null;
         specialization: string;
+        requestedRoomNumber: string | null;
         scheduleStartTime: string | null;
         scheduleEndTime: string | null;
+        requestedScheduleStartTime: string | null;
+        requestedScheduleEndTime: string | null;
+        ownerRequestNote: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
         branchId: string | null;
+        requestedBranchId: string | null;
     }>;
     updateDoctorApproval(id: string, dto: ApprovalDto, req: {
         user: JwtUser;
@@ -181,12 +225,76 @@ export declare class DirectoryController {
         id: string;
         roomNumber: string | null;
         specialization: string;
+        requestedRoomNumber: string | null;
         scheduleStartTime: string | null;
         scheduleEndTime: string | null;
+        requestedScheduleStartTime: string | null;
+        requestedScheduleEndTime: string | null;
+        ownerRequestNote: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
         branchId: string | null;
+        requestedBranchId: string | null;
+    }>;
+    requestDoctorChanges(id: string, dto: RequestChangesDto, req: {
+        user: JwtUser;
+    }): Promise<{
+        user: {
+            id: string;
+            createdAt: Date;
+            email: string;
+            passwordHash: string;
+            fullName: string;
+            age: number | null;
+            role: import("@prisma/client").$Enums.Role;
+        };
+        requestedBranch: {
+            name: string;
+            id: string;
+            address: string;
+            createdAt: Date;
+        } | null;
+    } & {
+        id: string;
+        roomNumber: string | null;
+        specialization: string;
+        requestedRoomNumber: string | null;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
+        requestedScheduleStartTime: string | null;
+        requestedScheduleEndTime: string | null;
+        ownerRequestNote: string | null;
+        approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+        slotDurationMinutes: number;
+        userId: string;
+        branchId: string | null;
+        requestedBranchId: string | null;
+    }>;
+    cancelDoctorRequest(req: {
+        user: JwtUser;
+    }): Promise<{
+        branch: {
+            name: string;
+            id: string;
+            address: string;
+            createdAt: Date;
+        } | null;
+    } & {
+        id: string;
+        roomNumber: string | null;
+        specialization: string;
+        requestedRoomNumber: string | null;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
+        requestedScheduleStartTime: string | null;
+        requestedScheduleEndTime: string | null;
+        ownerRequestNote: string | null;
+        approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+        slotDurationMinutes: number;
+        userId: string;
+        branchId: string | null;
+        requestedBranchId: string | null;
     }>;
     updateSlotDuration(dto: SlotDurationDto, req: {
         user: JwtUser;
@@ -194,11 +302,16 @@ export declare class DirectoryController {
         id: string;
         roomNumber: string | null;
         specialization: string;
+        requestedRoomNumber: string | null;
         scheduleStartTime: string | null;
         scheduleEndTime: string | null;
+        requestedScheduleStartTime: string | null;
+        requestedScheduleEndTime: string | null;
+        ownerRequestNote: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
         branchId: string | null;
+        requestedBranchId: string | null;
     }>;
 }

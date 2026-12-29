@@ -107,6 +107,26 @@ export default function PatientPage() {
     }
   }
 
+  async function cancelAppointment(appointment: Appointment) {
+    if (!window.confirm('Cancel this appointment? The time slot will be released for other patients.')) return;
+    setError('');
+    setMessage('');
+    setBusy(true);
+    try {
+      await api(`/appointments/${appointment.id}/cancel`, { method: 'PATCH' });
+      setMessage('Appointment cancelled.');
+      await loadAppointments();
+      if (doctorId) {
+        const nextSlots = await api<Slot[]>(`/slots?doctorId=${encodeURIComponent(doctorId)}`);
+        setSlots(nextSlots);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not cancel appointment.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submitReschedule() {
     if (!reschedulingAppointment || !selectedRescheduleSlot) return;
     setBusy(true);
@@ -229,6 +249,7 @@ export default function PatientPage() {
             <span className="mx-2 text-slate-300 dark:text-slate-600">·</span>
             Now serving <strong className="text-teal-600 dark:text-teal-300">{nowServing[a.slot.doctorId] ?? '—'}</strong>
           </p>
+          {a.status === 'BOOKED' && <button type="button" disabled={busy} onClick={() => void cancelAppointment(a)} className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 active:scale-[0.98] disabled:opacity-50 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-950/70">Cancel</button>}
           {a.status === 'RESCHEDULE_REQUIRED' && <button type="button" onClick={() => void openReschedule(a)} className="mt-3 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:from-indigo-700 hover:to-blue-700">Reschedule</button>}
         </article>
       ))}</div></div> : <div className="mt-3 rounded-xl border border-indigo-100/70 bg-indigo-50/40 px-4 py-8 text-center dark:border-slate-800 dark:bg-slate-800/40"><CalendarDays className="mx-auto text-indigo-400" size={24} /><p className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200">No appointments yet</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Choose a branch and time to book your first visit.</p></div>}

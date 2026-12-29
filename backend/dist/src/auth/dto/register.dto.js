@@ -20,6 +20,7 @@ class RegisterDto {
     role;
     age;
     specialization;
+    roomNumber;
     requestedBranchId;
     scheduleStartTime;
     scheduleEndTime;
@@ -66,6 +67,13 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], RegisterDto.prototype, "specialization", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ example: 'Room 101' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsNotEmpty)(),
+    __metadata("design:type", String)
+], RegisterDto.prototype, "roomNumber", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({ description: 'Optional branch requested by a doctor' }),
     (0, class_validator_1.IsOptional)(),

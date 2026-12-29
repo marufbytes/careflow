@@ -24,6 +24,7 @@ const create_branch_dto_1 = require("./dto/create-branch.dto");
 const approval_dto_1 = require("./dto/approval.dto");
 const join_request_dto_1 = require("./dto/join-request.dto");
 const slot_duration_dto_1 = require("./dto/slot-duration.dto");
+const request_changes_dto_1 = require("./dto/request-changes.dto");
 const directory_service_1 = require("./directory.service");
 let DirectoryController = class DirectoryController {
     directoryService;
@@ -59,6 +60,12 @@ let DirectoryController = class DirectoryController {
     }
     updateDoctorApproval(id, dto, req) {
         return this.directoryService.updateDoctorApproval(id, dto, req.user.id);
+    }
+    requestDoctorChanges(id, dto, req) {
+        return this.directoryService.requestDoctorChanges(id, req.user.id, dto);
+    }
+    cancelDoctorRequest(req) {
+        return this.directoryService.cancelDoctorRequest(req.user.id);
     }
     updateSlotDuration(dto, req) {
         return this.directoryService.updateSlotDuration(req.user.id, dto);
@@ -162,6 +169,28 @@ __decorate([
     __metadata("design:paramtypes", [String, approval_dto_1.ApprovalDto, Object]),
     __metadata("design:returntype", void 0)
 ], DirectoryController.prototype, "updateDoctorApproval", null);
+__decorate([
+    (0, common_1.Patch)('doctors/:id/request-changes'),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)(client_1.Role.OWNER),
+    __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, common_1.Body)()),
+    __param(2, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, request_changes_dto_1.RequestChangesDto, Object]),
+    __metadata("design:returntype", void 0)
+], DirectoryController.prototype, "requestDoctorChanges", null);
+__decorate([
+    (0, common_1.Patch)('doctors/me/join-request/cancel'),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)(client_1.Role.DOCTOR),
+    __param(0, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", void 0)
+], DirectoryController.prototype, "cancelDoctorRequest", null);
 __decorate([
     (0, common_1.Patch)('doctors/me/slot-duration'),
     (0, swagger_1.ApiBearerAuth)(),

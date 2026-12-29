@@ -38,6 +38,9 @@ let AppointmentsController = class AppointmentsController {
     reschedule(id, dto, req) {
         return this.appointmentsService.reschedule(id, req.user.id, dto);
     }
+    cancelByPatient(id, req) {
+        return this.appointmentsService.cancelByPatient(id, req.user.id);
+    }
     findAll(req) {
         return this.appointmentsService.findAll(req.user);
     }
@@ -88,6 +91,17 @@ __decorate([
     __metadata("design:paramtypes", [String, reschedule_appointment_dto_1.RescheduleAppointmentDto, Object]),
     __metadata("design:returntype", void 0)
 ], AppointmentsController.prototype, "reschedule", null);
+__decorate([
+    (0, common_1.Patch)(':id/cancel'),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)(client_1.Role.PATIENT),
+    __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:returntype", void 0)
+], AppointmentsController.prototype, "cancelByPatient", null);
 __decorate([
     (0, common_1.Get)(),
     (0, swagger_1.ApiBearerAuth)(),

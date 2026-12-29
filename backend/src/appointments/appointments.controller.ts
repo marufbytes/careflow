@@ -57,6 +57,14 @@ export class AppointmentsController {
     return this.appointmentsService.reschedule(id, req.user.id, dto);
   }
 
+  @Patch(':id/cancel')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.PATIENT)
+  cancelByPatient(@Param('id') id: string, @Req() req: { user: JwtUser }) {
+    return this.appointmentsService.cancelByPatient(id, req.user.id);
+  }
+
   // Owner: all appointments. Doctor: only their own.
   @Get()
   @ApiBearerAuth()

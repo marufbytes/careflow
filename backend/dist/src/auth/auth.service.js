@@ -63,6 +63,7 @@ let AuthService = class AuthService {
             throw new common_1.ConflictException('Email is already registered');
         }
         const role = dto.role ?? client_1.Role.PATIENT;
+        let requestedBranchName = null;
         if (role === client_1.Role.DOCTOR) {
             if (dto.scheduleStartTime &&
                 dto.scheduleEndTime &&
@@ -76,6 +77,7 @@ let AuthService = class AuthService {
                 if (!branch) {
                     throw new common_1.NotFoundException('Requested branch not found');
                 }
+                requestedBranchName = branch.name;
             }
         }
         const passwordHash = await bcrypt.hash(dto.password, 10);
@@ -93,13 +95,24 @@ let AuthService = class AuthService {
                 await tx.doctor.create({
                     data: {
                         userId: createdUser.id,
-                        branchId: dto.requestedBranchId ?? null,
+                        requestedBranchId: dto.requestedBranchId ?? null,
                         specialization: dto.specialization?.trim() ?? '',
-                        scheduleStartTime: dto.scheduleStartTime ?? null,
-                        scheduleEndTime: dto.scheduleEndTime ?? null,
+                        requestedRoomNumber: dto.roomNumber?.trim() || null,
+                        requestedScheduleStartTime: dto.scheduleStartTime ?? null,
+                        requestedScheduleEndTime: dto.scheduleEndTime ?? null,
                         approvalStatus: client_1.DoctorApprovalStatus.PENDING,
                     },
                 });
+                const owners = await tx.user.findMany({
+                    where: { role: client_1.Role.OWNER },
+                    select: { id: true },
+                });
+                if (owners.length > 0) {
+                    const requestSummary = `${createdUser.fullName} submitted a doctor registration request. Branch: ${requestedBranchName ?? 'not selected'}; room: ${dto.roomNumber?.trim() || 'not specified'}; time: ${dto.scheduleStartTime ?? 'not specified'} - ${dto.scheduleEndTime ?? 'not specified'}.`;
+                    await tx.notification.createMany({
+                        data: owners.map((owner) => ({ userId: owner.id, message: requestSummary })),
+                    });
+                }
             }
             return createdUser;
         });

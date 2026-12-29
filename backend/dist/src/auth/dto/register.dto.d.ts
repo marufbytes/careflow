@@ -6,6 +6,7 @@ export declare class RegisterDto {
     role?: Role;
     age?: number;
     specialization?: string;
+    roomNumber?: string;
     requestedBranchId?: string;
     scheduleStartTime?: string;
     scheduleEndTime?: string;

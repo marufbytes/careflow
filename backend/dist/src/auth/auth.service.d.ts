@@ -41,12 +41,17 @@ export declare class AuthService {
             id: string;
             roomNumber: string | null;
             specialization: string;
+            requestedRoomNumber: string | null;
             scheduleStartTime: string | null;
             scheduleEndTime: string | null;
+            requestedScheduleStartTime: string | null;
+            requestedScheduleEndTime: string | null;
+            ownerRequestNote: string | null;
             approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
             slotDurationMinutes: number;
             userId: string;
             branchId: string | null;
+            requestedBranchId: string | null;
         }) | null;
         doctorProfile: ({
             branch: {
@@ -59,12 +64,17 @@ export declare class AuthService {
             id: string;
             roomNumber: string | null;
             specialization: string;
+            requestedRoomNumber: string | null;
             scheduleStartTime: string | null;
             scheduleEndTime: string | null;
+            requestedScheduleStartTime: string | null;
+            requestedScheduleEndTime: string | null;
+            ownerRequestNote: string | null;
             approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
             slotDurationMinutes: number;
             userId: string;
             branchId: string | null;
+            requestedBranchId: string | null;
         }) | null;
         id: string;
         createdAt: Date;
@@ -85,12 +95,17 @@ export declare class AuthService {
             id: string;
             roomNumber: string | null;
             specialization: string;
+            requestedRoomNumber: string | null;
             scheduleStartTime: string | null;
             scheduleEndTime: string | null;
+            requestedScheduleStartTime: string | null;
+            requestedScheduleEndTime: string | null;
+            ownerRequestNote: string | null;
             approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
             slotDurationMinutes: number;
             userId: string;
             branchId: string | null;
+            requestedBranchId: string | null;
         }) | null;
         doctorProfile: ({
             branch: {
@@ -103,12 +118,17 @@ export declare class AuthService {
             id: string;
             roomNumber: string | null;
             specialization: string;
+            requestedRoomNumber: string | null;
             scheduleStartTime: string | null;
             scheduleEndTime: string | null;
+            requestedScheduleStartTime: string | null;
+            requestedScheduleEndTime: string | null;
+            ownerRequestNote: string | null;
             approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
             slotDurationMinutes: number;
             userId: string;
             branchId: string | null;
+            requestedBranchId: string | null;
         }) | null;
         id: string;
         createdAt: Date;

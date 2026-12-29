@@ -39,17 +39,24 @@ let AppointmentsService = AppointmentsService_1 = class AppointmentsService {
             const appointment = await this.prisma.$transaction(async (tx) => {
                 const slot = await tx.timeSlot.findUnique({
                     where: { id: dto.slotId },
-                    include: { appointment: { select: { id: true } } },
                 });
                 if (!slot) {
                     throw new common_1.NotFoundException('Time slot not found.');
                 }
-                if (!slot.isAvailable || slot.isCancelled || slot.appointment) {
+                if (!slot.isAvailable || slot.isCancelled) {
+                    throw new common_1.ConflictException('This time slot is unavailable.');
+                }
+                const reserved = await tx.timeSlot.updateMany({
+                    where: { id: slot.id, isAvailable: true, isCancelled: false },
+                    data: { isAvailable: false },
+                });
+                if (reserved.count === 0) {
                     throw new common_1.ConflictException('This time slot is unavailable.');
                 }
                 const { start, end } = (0, dhaka_day_1.getDhakaDayRange)(slot.startTime);
                 const existingCount = await tx.appointment.count({
                     where: {
+                        status: { not: client_1.AppointmentStatus.CANCELLED },
                         slot: {
                             doctorId: slot.doctorId,
                             startTime: { gte: start, lt: end },
@@ -66,10 +73,6 @@ let AppointmentsService = AppointmentsService_1 = class AppointmentsService {
                         version: 1,
                     },
                     include: appointmentInclude,
-                });
-                await tx.timeSlot.update({
-                    where: { id: slot.id },
-                    data: { isAvailable: false },
                 });
                 await tx.auditLog.create({
                     data: {
@@ -178,6 +181,65 @@ let AppointmentsService = AppointmentsService_1 = class AppointmentsService {
         }, { maxWait: 10000, timeout: 15000 });
         this.emitQueueUpdate(result.slot.doctorId);
         return result;
+    }
+    async cancelByPatient(id, patientId) {
+        const cancelled = await this.prisma.$transaction(async (tx) => {
+            const appointment = await tx.appointment.findUnique({
+                where: { id },
+                include: {
+                    slot: { include: { doctor: true } },
+                    patient: { select: { fullName: true } },
+                },
+            });
+            if (!appointment) {
+                throw new common_1.NotFoundException('Appointment not found.');
+            }
+            if (appointment.patientId !== patientId) {
+                throw new common_1.ForbiddenException('You can only cancel your own appointments.');
+            }
+            if (appointment.status !== client_1.AppointmentStatus.BOOKED) {
+                throw new common_1.ConflictException('Only booked appointments can be cancelled.');
+            }
+            const updated = await tx.appointment.update({
+                where: { id: appointment.id },
+                data: {
+                    status: client_1.AppointmentStatus.CANCELLED,
+                    version: { increment: 1 },
+                },
+                include: appointmentInclude,
+            });
+            if (!appointment.slot.isCancelled) {
+                await tx.timeSlot.updateMany({
+                    where: { id: appointment.slotId, isCancelled: false },
+                    data: { isAvailable: true },
+                });
+            }
+            await tx.auditLog.create({
+                data: {
+                    actorId: patientId,
+                    action: 'CANCEL_APPOINTMENT',
+                    entityType: 'Appointment',
+                    entityId: appointment.id,
+                    oldValue: {
+                        status: appointment.status,
+                        slotId: appointment.slotId,
+                    },
+                    newValue: { status: client_1.AppointmentStatus.CANCELLED },
+                },
+            });
+            if (appointment.slot.doctor?.userId) {
+                const patientName = appointment.patient?.fullName ?? 'A patient';
+                await tx.notification.create({
+                    data: {
+                        userId: appointment.slot.doctor.userId,
+                        message: `${patientName} cancelled their appointment (Queue #${appointment.queueNumber}). The time slot is available again.`,
+                    },
+                });
+            }
+            return updated;
+        }, { maxWait: 10000, timeout: 15000 });
+        this.emitQueueUpdate(cancelled.slot.doctorId);
+        return cancelled;
     }
     async updateStatus(id, dto, user) {
         const appointment = await this.prisma.$transaction(async (tx) => {
