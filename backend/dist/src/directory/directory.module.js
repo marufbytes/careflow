@@ -8,6 +8,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.DirectoryModule = void 0;
 const common_1 = require("@nestjs/common");
+const auth_module_1 = require("../auth/auth.module");
 const directory_controller_1 = require("./directory.controller");
 const directory_service_1 = require("./directory.service");
 let DirectoryModule = class DirectoryModule {
@@ -15,6 +16,7 @@ let DirectoryModule = class DirectoryModule {
 exports.DirectoryModule = DirectoryModule;
 exports.DirectoryModule = DirectoryModule = __decorate([
     (0, common_1.Module)({
+        imports: [auth_module_1.AuthModule],
         controllers: [directory_controller_1.DirectoryController],
         providers: [directory_service_1.DirectoryService],
     })

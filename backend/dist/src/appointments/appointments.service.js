@@ -25,7 +25,7 @@ const appointmentInclude = {
             },
         },
     },
-    patient: { select: { id: true, fullName: true, email: true } },
+    patient: { select: { id: true, fullName: true, email: true, age: true } },
 };
 let AppointmentsService = AppointmentsService_1 = class AppointmentsService {
     prisma;
@@ -39,12 +39,13 @@ let AppointmentsService = AppointmentsService_1 = class AppointmentsService {
             const appointment = await this.prisma.$transaction(async (tx) => {
                 const slot = await tx.timeSlot.findUnique({
                     where: { id: dto.slotId },
+                    include: { appointment: { select: { id: true } } },
                 });
                 if (!slot) {
-                    throw new common_1.NotFoundException('Time slot not found');
+                    throw new common_1.NotFoundException('Time slot not found.');
                 }
-                if (!slot.isAvailable) {
-                    throw new common_1.ConflictException('Slot is already booked');
+                if (!slot.isAvailable || slot.appointment) {
+                    throw new common_1.ConflictException('This time slot is already booked.');
                 }
                 const { start, end } = (0, dhaka_day_1.getDhakaDayRange)(slot.startTime);
                 const existingCount = await tx.appointment.count({
@@ -76,18 +77,25 @@ let AppointmentsService = AppointmentsService_1 = class AppointmentsService {
                         action: 'BOOK_APPOINTMENT',
                         entityType: 'Appointment',
                         entityId: created.id,
-                        newValue: { slotId: slot.id, status: created.status, queueNumber },
+                        newValue: {
+                            slotId: slot.id,
+                            status: created.status,
+                            queueNumber,
+                        },
                     },
                 });
                 return created;
-            });
+            }, { maxWait: 10000, timeout: 15000 });
             this.emitQueueUpdate(appointment.slot.doctorId);
             return appointment;
         }
         catch (error) {
-            if (error instanceof client_1.Prisma.PrismaClientKnownRequestError &&
-                error.code === 'P2002') {
-                throw new common_1.ConflictException('Slot was just booked by another patient');
+            const code = error?.code;
+            if (code === 'P2002') {
+                throw new common_1.ConflictException('This time slot is already booked.');
+            }
+            if (code === 'P2003') {
+                throw new common_1.UnauthorizedException('Your account session is no longer valid. Please sign in again.');
             }
             throw error;
         }

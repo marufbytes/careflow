@@ -15,6 +15,15 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.DirectoryController = void 0;
 const common_1 = require("@nestjs/common");
 const swagger_1 = require("@nestjs/swagger");
+const client_1 = require("@prisma/client");
+const roles_decorator_1 = require("../auth/decorators/roles.decorator");
+const jwt_auth_guard_1 = require("../auth/guards/jwt-auth.guard");
+const roles_guard_1 = require("../auth/guards/roles.guard");
+const create_doctor_dto_1 = require("./dto/create-doctor.dto");
+const create_branch_dto_1 = require("./dto/create-branch.dto");
+const approval_dto_1 = require("./dto/approval.dto");
+const join_request_dto_1 = require("./dto/join-request.dto");
+const slot_duration_dto_1 = require("./dto/slot-duration.dto");
 const directory_service_1 = require("./directory.service");
 let DirectoryController = class DirectoryController {
     directoryService;
@@ -24,11 +33,32 @@ let DirectoryController = class DirectoryController {
     getBranches() {
         return this.directoryService.getBranches();
     }
+    createBranch(dto, req) {
+        return this.directoryService.createBranch(dto, req.user.id);
+    }
     getDoctors(branchId) {
         return this.directoryService.getDoctors(branchId);
     }
+    getDoctorRequests() {
+        return this.directoryService.getDoctorRequests();
+    }
+    getMyDoctor(req) {
+        return this.directoryService.getMyDoctor(req.user.id);
+    }
     getSlots(doctorId) {
         return this.directoryService.getSlots(doctorId);
+    }
+    createDoctor(dto, req) {
+        return this.directoryService.createDoctor(dto, req.user.id);
+    }
+    requestToJoin(dto, req) {
+        return this.directoryService.requestToJoin(req.user.id, dto);
+    }
+    updateDoctorApproval(id, dto, req) {
+        return this.directoryService.updateDoctorApproval(id, dto, req.user.id);
+    }
+    updateSlotDuration(dto, req) {
+        return this.directoryService.updateSlotDuration(req.user.id, dto);
     }
 };
 exports.DirectoryController = DirectoryController;
@@ -39,6 +69,17 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], DirectoryController.prototype, "getBranches", null);
 __decorate([
+    (0, common_1.Post)('branches'),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)(client_1.Role.OWNER),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [create_branch_dto_1.CreateBranchDto, Object]),
+    __metadata("design:returntype", void 0)
+], DirectoryController.prototype, "createBranch", null);
+__decorate([
     (0, common_1.Get)('doctors'),
     (0, swagger_1.ApiQuery)({ name: 'branchId', required: false }),
     __param(0, (0, common_1.Query)('branchId')),
@@ -47,6 +88,25 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], DirectoryController.prototype, "getDoctors", null);
 __decorate([
+    (0, common_1.Get)('doctors/requests'),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)(client_1.Role.OWNER),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", void 0)
+], DirectoryController.prototype, "getDoctorRequests", null);
+__decorate([
+    (0, common_1.Get)('doctors/me'),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)(client_1.Role.DOCTOR),
+    __param(0, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", void 0)
+], DirectoryController.prototype, "getMyDoctor", null);
+__decorate([
     (0, common_1.Get)('slots'),
     (0, swagger_1.ApiQuery)({ name: 'doctorId', required: false }),
     __param(0, (0, common_1.Query)('doctorId')),
@@ -54,6 +114,51 @@ __decorate([
     __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", void 0)
 ], DirectoryController.prototype, "getSlots", null);
+__decorate([
+    (0, common_1.Post)('doctors'),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)(client_1.Role.OWNER),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [create_doctor_dto_1.CreateDoctorDto, Object]),
+    __metadata("design:returntype", void 0)
+], DirectoryController.prototype, "createDoctor", null);
+__decorate([
+    (0, common_1.Post)('doctors/join-request'),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)(client_1.Role.DOCTOR),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [join_request_dto_1.JoinRequestDto, Object]),
+    __metadata("design:returntype", void 0)
+], DirectoryController.prototype, "requestToJoin", null);
+__decorate([
+    (0, common_1.Patch)('doctors/:id/approval'),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)(client_1.Role.OWNER),
+    __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, common_1.Body)()),
+    __param(2, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, approval_dto_1.ApprovalDto, Object]),
+    __metadata("design:returntype", void 0)
+], DirectoryController.prototype, "updateDoctorApproval", null);
+__decorate([
+    (0, common_1.Patch)('doctors/me/slot-duration'),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)(client_1.Role.DOCTOR),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [slot_duration_dto_1.SlotDurationDto, Object]),
+    __metadata("design:returntype", void 0)
+], DirectoryController.prototype, "updateSlotDuration", null);
 exports.DirectoryController = DirectoryController = __decorate([
     (0, swagger_1.ApiTags)('Directory'),
     (0, common_1.Controller)(),

@@ -10,7 +10,13 @@ datasource db {
 enum Role {
   PATIENT
   DOCTOR
-  ADMIN
+  OWNER
+}
+
+enum DoctorApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum AppointmentStatus {
@@ -27,6 +33,7 @@ model User {
   email         String         @unique
   passwordHash  String
   fullName      String
+  age           Int?
   role          Role           @default(PATIENT)
   createdAt     DateTime       @default(now())
 
@@ -47,14 +54,16 @@ model Branch {
 }
 
 model Doctor {
-  id             String     @id @default(uuid())
-  userId         String     @unique
-  branchId       String
-  specialization String
+  id                   String               @id @default(uuid())
+  userId               String               @unique
+  branchId             String?
+  specialization       String
+  approvalStatus       DoctorApprovalStatus @default(APPROVED)
+  slotDurationMinutes  Int                  @default(15)
 
-  user           User       @relation(fields: [userId], references: [id])
-  branch         Branch     @relation(fields: [branchId], references: [id])
-  slots          TimeSlot[]
+  user                 User                 @relation(fields: [userId], references: [id])
+  branch               Branch?              @relation(fields: [branchId], references: [id])
+  slots                TimeSlot[]
 }
 
 model TimeSlot {

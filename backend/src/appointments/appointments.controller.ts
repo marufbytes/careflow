@@ -44,11 +44,11 @@ export class AppointmentsController {
     return this.appointmentsService.getMyAppointments(req.user.id);
   }
 
-  // Admin: all appointments. Doctor: only their own.
+  // Owner: all appointments. Doctor: only their own.
   @Get()
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.ADMIN, Role.DOCTOR)
+  @Roles(Role.OWNER, Role.DOCTOR)
   findAll(@Req() req: { user: JwtUser }) {
     return this.appointmentsService.findAll(req.user);
   }
@@ -57,7 +57,7 @@ export class AppointmentsController {
   @Patch(':id/status')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.ADMIN, Role.DOCTOR)
+  @Roles(Role.OWNER, Role.DOCTOR)
   updateStatus(
     @Param('id') id: string,
     @Body() dto: UpdateStatusDto,

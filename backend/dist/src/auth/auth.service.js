@@ -62,14 +62,37 @@ let AuthService = class AuthService {
         if (existing) {
             throw new common_1.ConflictException('Email is already registered');
         }
+        const role = dto.role ?? client_1.Role.PATIENT;
+        if (role === client_1.Role.DOCTOR && dto.requestedBranchId) {
+            const branch = await this.prisma.branch.findUnique({
+                where: { id: dto.requestedBranchId },
+            });
+            if (!branch) {
+                throw new common_1.NotFoundException('Requested branch not found');
+            }
+        }
         const passwordHash = await bcrypt.hash(dto.password, 10);
-        const user = await this.prisma.user.create({
-            data: {
-                fullName: dto.fullName,
-                email: dto.email,
-                passwordHash,
-                role: client_1.Role.PATIENT,
-            },
+        const user = await this.prisma.$transaction(async (tx) => {
+            const createdUser = await tx.user.create({
+                data: {
+                    fullName: dto.fullName,
+                    email: dto.email,
+                    age: role === client_1.Role.PATIENT ? dto.age : undefined,
+                    passwordHash,
+                    role,
+                },
+            });
+            if (role === client_1.Role.DOCTOR) {
+                await tx.doctor.create({
+                    data: {
+                        userId: createdUser.id,
+                        branchId: dto.requestedBranchId ?? null,
+                        specialization: dto.specialization,
+                        approvalStatus: client_1.DoctorApprovalStatus.PENDING,
+                    },
+                });
+            }
+            return createdUser;
         });
         return this.buildAuthResponse(user);
     }
@@ -95,7 +118,107 @@ let AuthService = class AuthService {
             throw new common_1.NotFoundException('User not found');
         }
         const { passwordHash, ...safeUser } = user;
-        return safeUser;
+        return {
+            ...safeUser,
+            doctor: safeUser.doctorProfile ?? null,
+        };
+    }
+    async updateProfile(userId, dto) {
+        const user = await this.prisma.user.findUnique({
+            where: { id: userId },
+            include: { doctorProfile: true },
+        });
+        if (!user) {
+            throw new common_1.NotFoundException('User not found');
+        }
+        await this.prisma.$transaction(async (tx) => {
+            const userData = {};
+            if (dto.fullName !== undefined) {
+                userData.fullName = dto.fullName.trim();
+            }
+            if (user.role === client_1.Role.PATIENT && dto.age !== undefined) {
+                userData.age = dto.age;
+            }
+            if (Object.keys(userData).length > 0) {
+                await tx.user.update({
+                    where: { id: userId },
+                    data: userData,
+                });
+            }
+            if (user.role === client_1.Role.DOCTOR &&
+                user.doctorProfile &&
+                dto.specialization !== undefined) {
+                await tx.doctor.update({
+                    where: { id: user.doctorProfile.id },
+                    data: { specialization: dto.specialization.trim() },
+                });
+            }
+        });
+        return this.getMe(userId);
+    }
+    async deleteProfile(userId) {
+        const user = await this.prisma.user.findUnique({
+            where: { id: userId },
+            include: { doctorProfile: true },
+        });
+        if (!user) {
+            throw new common_1.NotFoundException('User not found');
+        }
+        if (user.role === client_1.Role.OWNER) {
+            throw new common_1.BadRequestException('Owner account cannot be deleted');
+        }
+        await this.prisma.$transaction(async (tx) => {
+            const patientAppointments = await tx.appointment.findMany({
+                where: { patientId: userId },
+                select: { id: true, slotId: true },
+            });
+            if (patientAppointments.length > 0) {
+                await tx.appointment.deleteMany({ where: { patientId: userId } });
+                await tx.timeSlot.updateMany({
+                    where: { id: { in: patientAppointments.map((a) => a.slotId) } },
+                    data: { isAvailable: true },
+                });
+            }
+            if (user.doctorProfile) {
+                const doctorSlots = await tx.timeSlot.findMany({
+                    where: { doctorId: user.doctorProfile.id },
+                    select: { id: true },
+                });
+                const slotIds = doctorSlots.map((s) => s.id);
+                if (slotIds.length > 0) {
+                    await tx.appointment.deleteMany({
+                        where: { slotId: { in: slotIds } },
+                    });
+                    await tx.timeSlot.deleteMany({
+                        where: { id: { in: slotIds } },
+                    });
+                }
+                await tx.doctor.delete({ where: { id: user.doctorProfile.id } });
+            }
+            await tx.notification.deleteMany({ where: { userId } });
+            await tx.auditLog.deleteMany({ where: { actorId: userId } });
+            await tx.user.delete({ where: { id: userId } });
+            const owner = await tx.user.findFirst({
+                where: { role: client_1.Role.OWNER },
+                select: { id: true },
+            });
+            if (owner) {
+                await tx.auditLog.create({
+                    data: {
+                        actorId: owner.id,
+                        action: 'DELETE_ACCOUNT',
+                        entityType: 'User',
+                        entityId: user.id,
+                        oldValue: {
+                            email: user.email,
+                            fullName: user.fullName,
+                            role: user.role,
+                        },
+                    },
+                });
+            }
+        });
+        return { deleted: true };
     }
     buildAuthResponse(user) {
         const payload = {

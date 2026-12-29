@@ -37,16 +37,43 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
 }
 
 export const apiUrl = API_URL;
+export const formatDateTime = (value: string) => new Date(value).toLocaleString('en-GB', {
+  timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short',
+});
+export const formatDate = (value: string) => new Date(value).toLocaleDateString('en-GB', {
+  timeZone: 'Asia/Dhaka', dateStyle: 'medium',
+});
+export const formatTime = (value: string) => new Date(value).toLocaleTimeString('en-GB', {
+  timeZone: 'Asia/Dhaka', hour: 'numeric', minute: '2-digit',
+});
 
-export type Role = 'PATIENT' | 'DOCTOR' | 'ADMIN';
-export type User = { id: string; fullName: string; email: string; role: Role; doctorProfile?: { id: string } | null };
+export type Role = 'PATIENT' | 'DOCTOR' | 'OWNER';
+export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type DoctorProfile = {
+  id: string;
+  branchId: string | null;
+  specialization: string;
+  approvalStatus: ApprovalStatus;
+  slotDurationMinutes: number;
+  branch?: { id: string; name: string; address: string } | null;
+};
+export type User = {
+  id: string;
+  fullName: string;
+  email: string;
+  role: Role;
+  age?: number | null;
+  createdAt?: string;
+  doctor?: DoctorProfile | null;
+  doctorProfile?: DoctorProfile | null;
+};
 export type Slot = { id: string; doctorId: string; branchId: string; startTime: string; endTime: string; isAvailable: boolean };
 export type Appointment = {
   id: string;
   status: string;
   queueNumber: number;
   version: number;
-  patient?: { id: string; fullName: string; email: string };
+  patient?: { id: string; fullName: string; email: string; age?: number | null };
   slot: {
     startTime: string;
     endTime: string;

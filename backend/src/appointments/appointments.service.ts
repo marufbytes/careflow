@@ -5,6 +5,7 @@ import {
   Logger,
   MessageEvent,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { AppointmentStatus, Prisma, Role } from '@prisma/client';
 import { Observable, Subject, concat, filter, from, map } from 'rxjs';
@@ -24,7 +25,7 @@ const appointmentInclude = {
       },
     },
   },
-  patient: { select: { id: true, fullName: true, email: true } },
+  patient: { select: { id: true, fullName: true, email: true, age: true } },
 } satisfies Prisma.AppointmentInclude;
 
 // What the live queue looks like (sent by GET /queue/:doctorId and the SSE stream)
@@ -58,71 +59,82 @@ export class AppointmentsService {
 
   async book(patientId: string, dto: BookAppointmentDto) {
     try {
-      const appointment = await this.prisma.$transaction(async (tx) => {
-        // 1. Make sure the slot exists and is free
-        const slot = await tx.timeSlot.findUnique({
-          where: { id: dto.slotId },
-        });
-        if (!slot) {
-          throw new NotFoundException('Time slot not found');
-        }
-        if (!slot.isAvailable) {
-          throw new ConflictException('Slot is already booked');
-        }
+      const appointment = await this.prisma.$transaction(
+        async (tx) => {
+          // 1. Make sure the slot exists and is free
+          const slot = await tx.timeSlot.findUnique({
+            where: { id: dto.slotId },
+            include: { appointment: { select: { id: true } } },
+          });
+          if (!slot) {
+            throw new NotFoundException('Time slot not found.');
+          }
+          if (!slot.isAvailable || slot.appointment) {
+            throw new ConflictException('This time slot is already booked.');
+          }
 
-        // 2. Queue number = appointments this doctor already has that day + 1
-        const { start, end } = getDhakaDayRange(slot.startTime);
-        const existingCount = await tx.appointment.count({
-          where: {
-            slot: {
-              doctorId: slot.doctorId,
-              startTime: { gte: start, lt: end },
+          // 2. Queue number = appointments this doctor already has that day + 1
+          const { start, end } = getDhakaDayRange(slot.startTime);
+          const existingCount = await tx.appointment.count({
+            where: {
+              slot: {
+                doctorId: slot.doctorId,
+                startTime: { gte: start, lt: end },
+              },
             },
-          },
-        });
-        const queueNumber = existingCount + 1;
+          });
+          const queueNumber = existingCount + 1;
 
-        // 3. Create the appointment and mark the slot as taken.
-        // Appointment.slotId is unique, so if two patients book the same slot
-        // at the same moment, the second insert fails with Prisma error P2002.
-        const created = await tx.appointment.create({
-          data: {
-            slotId: slot.id,
-            patientId,
-            status: AppointmentStatus.BOOKED,
-            queueNumber,
-            version: 1,
-          },
-          include: appointmentInclude,
-        });
+          // 3. Create the appointment and mark the slot as taken.
+          // Appointment.slotId is unique, so if two patients book the same slot
+          // at the same moment, the second insert fails with Prisma error P2002.
+          const created = await tx.appointment.create({
+            data: {
+              slotId: slot.id,
+              patientId,
+              status: AppointmentStatus.BOOKED,
+              queueNumber,
+              version: 1,
+            },
+            include: appointmentInclude,
+          });
 
-        await tx.timeSlot.update({
-          where: { id: slot.id },
-          data: { isAvailable: false },
-        });
+          await tx.timeSlot.update({
+            where: { id: slot.id },
+            data: { isAvailable: false },
+          });
 
-        // 4. Audit log
-        await tx.auditLog.create({
-          data: {
-            actorId: patientId,
-            action: 'BOOK_APPOINTMENT',
-            entityType: 'Appointment',
-            entityId: created.id,
-            newValue: { slotId: slot.id, status: created.status, queueNumber },
-          },
-        });
+          // 4. Audit log
+          await tx.auditLog.create({
+            data: {
+              actorId: patientId,
+              action: 'BOOK_APPOINTMENT',
+              entityType: 'Appointment',
+              entityId: created.id,
+              newValue: {
+                slotId: slot.id,
+                status: created.status,
+                queueNumber,
+              },
+            },
+          });
 
-        return created;
-      });
+          return created;
+        },
+        { maxWait: 10000, timeout: 15000 },
+      );
 
       this.emitQueueUpdate(appointment.slot.doctorId);
       return appointment;
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictException('Slot was just booked by another patient');
+      const code = (error as { code?: string })?.code;
+      if (code === 'P2002') {
+        throw new ConflictException('This time slot is already booked.');
+      }
+      if (code === 'P2003') {
+        throw new UnauthorizedException(
+          'Your account session is no longer valid. Please sign in again.',
+        );
       }
       throw error;
     }
@@ -261,7 +273,7 @@ export class AppointmentsService {
     });
   }
 
-  // Admin sees everything, a doctor sees only their own schedule
+  // Owner sees everything, a doctor sees only their own schedule
   async findAll(user: JwtUser) {
     let where: Prisma.AppointmentWhereInput = {};
     if (user.role === Role.DOCTOR) {

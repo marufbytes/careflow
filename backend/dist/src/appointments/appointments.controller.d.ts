@@ -23,33 +23,36 @@ export declare class AppointmentsController {
                     fullName: string;
                 };
             } & {
-                specialization: string;
                 id: string;
+                specialization: string;
+                approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+                slotDurationMinutes: number;
                 userId: string;
-                branchId: string;
+                branchId: string | null;
             };
         } & {
             id: string;
             branchId: string;
-            doctorId: string;
             startTime: Date;
             endTime: Date;
             isAvailable: boolean;
+            doctorId: string;
         };
         patient: {
             id: string;
             email: string;
             fullName: string;
+            age: number | null;
         };
     } & {
         id: string;
         createdAt: Date;
         slotId: string;
-        status: import("@prisma/client").$Enums.AppointmentStatus;
-        version: number;
-        queueNumber: number;
-        updatedAt: Date;
         patientId: string;
+        status: import("@prisma/client").$Enums.AppointmentStatus;
+        queueNumber: number;
+        version: number;
+        updatedAt: Date;
     }>;
     getMyAppointments(req: {
         user: JwtUser;
@@ -67,33 +70,36 @@ export declare class AppointmentsController {
                     fullName: string;
                 };
             } & {
-                specialization: string;
                 id: string;
+                specialization: string;
+                approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+                slotDurationMinutes: number;
                 userId: string;
-                branchId: string;
+                branchId: string | null;
             };
         } & {
             id: string;
             branchId: string;
-            doctorId: string;
             startTime: Date;
             endTime: Date;
             isAvailable: boolean;
+            doctorId: string;
         };
         patient: {
             id: string;
             email: string;
             fullName: string;
+            age: number | null;
         };
     } & {
         id: string;
         createdAt: Date;
         slotId: string;
-        status: import("@prisma/client").$Enums.AppointmentStatus;
-        version: number;
-        queueNumber: number;
-        updatedAt: Date;
         patientId: string;
+        status: import("@prisma/client").$Enums.AppointmentStatus;
+        queueNumber: number;
+        version: number;
+        updatedAt: Date;
     })[]>;
     findAll(req: {
         user: JwtUser;
@@ -111,33 +117,36 @@ export declare class AppointmentsController {
                     fullName: string;
                 };
             } & {
-                specialization: string;
                 id: string;
+                specialization: string;
+                approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+                slotDurationMinutes: number;
                 userId: string;
-                branchId: string;
+                branchId: string | null;
             };
         } & {
             id: string;
             branchId: string;
-            doctorId: string;
             startTime: Date;
             endTime: Date;
             isAvailable: boolean;
+            doctorId: string;
         };
         patient: {
             id: string;
             email: string;
             fullName: string;
+            age: number | null;
         };
     } & {
         id: string;
         createdAt: Date;
         slotId: string;
-        status: import("@prisma/client").$Enums.AppointmentStatus;
-        version: number;
-        queueNumber: number;
-        updatedAt: Date;
         patientId: string;
+        status: import("@prisma/client").$Enums.AppointmentStatus;
+        queueNumber: number;
+        version: number;
+        updatedAt: Date;
     })[]>;
     updateStatus(id: string, dto: UpdateStatusDto, req: {
         user: JwtUser;
@@ -155,33 +164,36 @@ export declare class AppointmentsController {
                     fullName: string;
                 };
             } & {
-                specialization: string;
                 id: string;
+                specialization: string;
+                approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+                slotDurationMinutes: number;
                 userId: string;
-                branchId: string;
+                branchId: string | null;
             };
         } & {
             id: string;
             branchId: string;
-            doctorId: string;
             startTime: Date;
             endTime: Date;
             isAvailable: boolean;
+            doctorId: string;
         };
         patient: {
             id: string;
             email: string;
             fullName: string;
+            age: number | null;
         };
     } & {
         id: string;
         createdAt: Date;
         slotId: string;
-        status: import("@prisma/client").$Enums.AppointmentStatus;
-        version: number;
-        queueNumber: number;
-        updatedAt: Date;
         patientId: string;
+        status: import("@prisma/client").$Enums.AppointmentStatus;
+        queueNumber: number;
+        version: number;
+        updatedAt: Date;
     }>;
     cancelDay(req: {
         user: JwtUser;

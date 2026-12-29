@@ -1,29 +1,296 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { Activity, Building2, CalendarCheck, Users, X } from 'lucide-react';
 import { PageShell } from '@/components/navbar';
-import { api, ApiError, type Appointment, type User } from '@/lib/api';
+import { StatCard, StatusPill } from '@/components/dashboard-ui';
+import { api, ApiError, formatTime, type Appointment, type DoctorProfile } from '@/lib/api';
 
-const time = (value: string) => new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+type Branch = { id: string; name: string; address: string };
+
 export default function DoctorPage() {
-  const router = useRouter(); const [appointments, setAppointments] = useState<Appointment[]>([]); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => { const rows = await api<Appointment[]>('/appointments'); rows.sort((a, b) => a.queueNumber - b.queueNumber); setAppointments(rows); }, []);
-  useEffect(() => { if (!localStorage.getItem('careflow_token')) { router.replace('/login'); return; } void load().catch(e => setError(e.message)); }, [router, load]);
-  async function update(a: Appointment, status: string) {
+  const router = useRouter();
+  const [doctor, setDoctor] = useState<DoctorProfile | null>(null);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [branchId, setBranchId] = useState('');
+  const [branchModalOpen, setBranchModalOpen] = useState(false);
+  const [duration, setDuration] = useState(15);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const loadDashboard = useCallback(async () => {
+    const [profile, branchRows] = await Promise.all([
+      api<DoctorProfile>('/doctors/me'),
+      api<Branch[]>('/branches'),
+    ]);
+    setDoctor(profile);
+    setDuration(profile.slotDurationMinutes);
+    setBranchId(profile.branchId ?? '');
+    setBranches(branchRows);
+    if (profile.approvalStatus === 'APPROVED') {
+      const rows = await api<Appointment[]>('/appointments');
+      rows.sort((a, b) => a.queueNumber - b.queueNumber);
+      setAppointments(rows);
+    } else {
+      setAppointments([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!localStorage.getItem('careflow_token')) { router.replace('/login'); return; }
+    void loadDashboard().catch(e => setError(e instanceof Error ? e.message : 'Could not load dashboard'));
+    const timer = window.setInterval(() => {
+      void loadDashboard().catch(e => setError(e instanceof Error ? e.message : 'Could not refresh dashboard'));
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [router, loadDashboard]);
+
+  async function updateStatus(appointment: Appointment, status: string) {
     setError(''); setNotice('');
-    try { await api(`/appointments/${a.id}/status`, { method: 'PATCH', body: JSON.stringify({ status, version: a.version }) }); await load(); }
-    catch (e) { setError(e instanceof ApiError && e.status === 409 ? 'This appointment changed elsewhere. Refresh the queue and try again.' : e instanceof Error ? e.message : 'Could not update appointment'); }
+    try {
+      await api(`/appointments/${appointment.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status, version: appointment.version }),
+      });
+      await loadDashboard();
+    } catch (e) {
+      setError(e instanceof ApiError && e.status === 409
+        ? 'This appointment changed elsewhere. Refresh the queue and try again.'
+        : e instanceof Error ? e.message : 'Could not update appointment');
+    }
   }
+
+  async function requestBranch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!branchId) return;
+    setError(''); setNotice(''); setBusy(true);
+    try {
+      const updated = await api<DoctorProfile>('/doctors/join-request', {
+        method: 'POST', body: JSON.stringify({ branchId }),
+      });
+      setDoctor(updated);
+      setBranchModalOpen(false);
+      setNotice('Your branch request was sent to the owner for approval.');
+      await loadDashboard();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not submit branch request'); }
+    finally { setBusy(false); }
+  }
+
+  async function saveDuration() {
+    setError(''); setNotice(''); setBusy(true);
+    try {
+      const updated = await api<DoctorProfile>('/doctors/me/slot-duration', {
+        method: 'PATCH', body: JSON.stringify({ slotDurationMinutes: duration }),
+      });
+      setDoctor(updated); setNotice('Slot duration saved. Upcoming available times were refreshed.');
+      await loadDashboard();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not update slot duration'); }
+    finally { setBusy(false); }
+  }
+
   async function cancelDay() {
     if (!window.confirm('Cancel all of today’s remaining appointments and notify patients?')) return;
     setBusy(true); setError(''); setNotice('');
-    try { const result = await api<{ affectedCount: number }>('/appointments/doctor/cancel-day', { method: 'POST' }); setNotice(`${result.affectedCount} appointment(s) marked for rescheduling.`); await load(); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not cancel schedule'); }
+    try {
+      const result = await api<{ affectedCount: number }>('/appointments/doctor/cancel-day', { method: 'POST' });
+      setNotice(`${result.affectedCount} appointment(s) marked for rescheduling.`);
+      await loadDashboard();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not cancel schedule'); }
     finally { setBusy(false); }
   }
-  return <PageShell title="Doctor dashboard" action={<button disabled={busy} onClick={() => void cancelDay()} className="rounded-lg border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">Emergency: Cancel today’s schedule</button>}>
-    {error && <p role="alert" className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">{error}</p>}{notice && <p className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
-    <section className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm"><div className="border-b border-slate-100 px-5 py-4"><h2 className="font-semibold">Today’s queue</h2><p className="mt-1 text-sm text-slate-500">{appointments.length} appointments</p></div>{appointments.length ? <div className="divide-y divide-slate-100">{appointments.map(a => <article key={a.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4"><div className="flex items-center gap-4"><span className="grid h-10 w-10 place-items-center rounded-full bg-blue-50 font-bold text-blue-800">{a.queueNumber}</span><div><p className="font-semibold">{a.patient?.fullName ?? 'Patient'}</p><p className="text-sm text-slate-500">{time(a.slot.startTime)} · {a.status.replaceAll('_', ' ')}</p></div></div><div className="flex gap-2">{a.status === 'BOOKED' || a.status === 'CHECKED_IN' ? <button onClick={() => void update(a, 'IN_PROGRESS')} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800">Start consultation</button> : null}{a.status === 'IN_PROGRESS' && <button onClick={() => void update(a, 'COMPLETED')} className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50">Complete</button>}</div></article>)}</div> : <p className="p-5 text-sm text-slate-500">No appointments in your queue.</p>}</section>
+
+  const active = appointments.filter(a => ['BOOKED', 'CHECKED_IN', 'IN_PROGRESS'].includes(a.status)).length;
+  const current = appointments.find(a => a.status === 'IN_PROGRESS');
+  const waiting = appointments.filter(a => ['BOOKED', 'CHECKED_IN'].includes(a.status)).length;
+  const statusMessage = doctor?.approvalStatus === 'APPROVED'
+    ? 'Your account is approved. You can manage today’s queue or request a branch transfer anytime.'
+    : doctor?.approvalStatus === 'REJECTED'
+      ? 'Your last request was not approved. Choose a branch to submit a new request.'
+      : 'Your branch request is waiting for owner approval. You can update your requested branch anytime.';
+
+  return <PageShell
+    title="Doctor dashboard"
+    subtitle="Manage your live patient queue, consultation slot length, and branch assignment."
+    theme="doctor"
+    action={doctor?.approvalStatus === 'APPROVED' ? (
+      <button
+        disabled={busy}
+        onClick={() => void cancelDay()}
+        className="rounded-xl border border-rose-200/80 bg-white px-4 py-2.5 text-sm font-semibold text-rose-700 shadow-md transition hover:bg-rose-50 active:scale-[0.98] disabled:opacity-50"
+      >
+        Emergency: Cancel today’s schedule
+      </button>
+    ) : undefined}
+  >
+    {error && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">{error}</p>}
+    {notice && <p className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300">{notice}</p>}
+
+    {doctor && (
+      <section className={`mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 shadow-sm transition hover:shadow-md ${
+        doctor.approvalStatus === 'REJECTED'
+          ? 'border-rose-200 bg-gradient-to-r from-rose-50/90 to-white dark:border-rose-800/60 dark:from-rose-950/40 dark:to-slate-900/80'
+          : doctor.approvalStatus === 'PENDING'
+            ? 'border-amber-200 bg-gradient-to-r from-amber-50/90 to-white dark:border-amber-800/60 dark:from-amber-950/35 dark:to-slate-900/80'
+            : 'border-teal-200/80 bg-gradient-to-r from-teal-50/70 via-white to-white dark:border-teal-800/50 dark:from-teal-950/35 dark:via-slate-900/80 dark:to-slate-900/80'
+      }`}>
+        <div className="flex items-start gap-3">
+          <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-md ${
+            doctor.approvalStatus === 'REJECTED'
+              ? 'bg-rose-500 shadow-rose-500/25'
+              : doctor.approvalStatus === 'PENDING'
+                ? 'bg-amber-500 shadow-amber-500/25'
+                : 'bg-teal-600 shadow-teal-500/25'
+          }`}>
+            <Building2 size={18} />
+          </span>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-semibold text-slate-900 dark:text-white">
+                {doctor.branch?.name ?? 'No branch assigned'}
+              </h2>
+              <StatusPill status={doctor.approvalStatus} />
+              <span className="rounded-full bg-teal-100/80 px-2.5 py-0.5 text-xs font-semibold text-teal-800 dark:bg-teal-500/20 dark:text-teal-300">
+                {doctor.specialization}
+              </span>
+            </div>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{statusMessage}</p>
+            {doctor.branch?.address && (
+              <p className="mt-0.5 text-xs text-slate-400">{doctor.branch.address}</p>
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => { setBranchId(doctor.branchId ?? ''); setBranchModalOpen(true); }}
+          className="inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-semibold text-teal-700 shadow-xs transition hover:border-teal-400 hover:bg-teal-50 active:scale-[0.98] dark:border-teal-700/60 dark:bg-slate-800 dark:text-teal-300 dark:hover:bg-teal-950/50"
+        >
+          <Building2 size={15} />
+          {doctor.branchId ? 'Change Branch' : 'Request Branch'}
+        </button>
+      </section>
+    )}
+
+    {doctor?.approvalStatus === 'APPROVED' && <>
+      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+        <StatCard label="Active appointments" value={active} hint="Patients in today’s queue" icon={CalendarCheck} tone="teal" />
+        <StatCard label="Now serving" value={current ? `#${current.queueNumber}` : '—'} hint={current?.patient?.fullName ?? 'No consultation in progress'} icon={Activity} tone="violet" />
+        <StatCard label="Waiting" value={waiting} hint="Booked or checked in" icon={Users} tone="amber" />
+      </div>
+      <section className="mb-5 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-indigo-100/80 bg-white/95 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
+        <div>
+          <h2 className="font-semibold text-slate-900 dark:text-white">Slot duration</h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Consultation length · current slots for today update when saved.</p>
+        </div>
+        <div className="flex gap-2">
+          <select value={duration} onChange={e => setDuration(Number(e.target.value))} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100 dark:border-slate-700 dark:focus:ring-teal-900/40">
+            <option value={10}>10 minutes</option>
+            <option value={15}>15 minutes</option>
+            <option value={20}>20 minutes</option>
+            <option value={30}>30 minutes</option>
+            <option value={45}>45 minutes</option>
+            <option value={60}>60 minutes</option>
+          </select>
+          <button
+            disabled={busy || duration === doctor.slotDurationMinutes}
+            onClick={() => void saveDuration()}
+            className="rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:from-indigo-700 hover:to-blue-700 active:scale-[0.98] disabled:opacity-50"
+          >
+            Save
+          </button>
+        </div>
+      </section>
+      <section className="overflow-hidden rounded-2xl border border-indigo-100/80 bg-white/95 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
+        <div className="border-b border-indigo-100/80 bg-indigo-50/50 px-5 py-4 dark:border-slate-800 dark:bg-slate-800/60">
+          <h2 className="font-semibold tracking-tight text-slate-900 dark:text-white">Today’s queue</h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{appointments.length} appointments</p>
+        </div>
+        {appointments.length ? <div className="divide-y divide-slate-100 dark:divide-slate-800">{appointments.map(appointment => (
+          <article key={appointment.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-indigo-50/40 dark:hover:bg-indigo-950/30">
+            <div className="flex items-center gap-4">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 font-bold text-white shadow-sm">{appointment.queueNumber}</span>
+              <div>
+                <p className="font-semibold text-slate-800 dark:text-white">{appointment.patient?.fullName ?? 'Patient'}{appointment.patient?.age != null && <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">{appointment.patient.age} years</span>}</p>
+                <p className="mt-1 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400"><span>{formatTime(appointment.slot.startTime)}</span><StatusPill status={appointment.status} /></p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              {['BOOKED', 'CHECKED_IN'].includes(appointment.status) && (
+                <button
+                  onClick={() => void updateStatus(appointment, 'IN_PROGRESS')}
+                  className="rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:from-indigo-700 hover:to-blue-700 active:scale-[0.98]"
+                >
+                  Start consultation
+                </button>
+              )}
+              {appointment.status === 'IN_PROGRESS' && (
+                <button
+                  onClick={() => void updateStatus(appointment, 'COMPLETED')}
+                  className="rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-emerald-500/20 transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98]"
+                >
+                  Complete
+                </button>
+              )}
+            </div>
+          </article>
+        ))}</div> : <div className="px-5 py-12 text-center"><CalendarCheck className="mx-auto text-teal-400" size={26} /><p className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200">Your queue is clear</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">New appointments will appear here.</p></div>}
+      </section>
+    </>}
+
+    {branchModalOpen && (
+      <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true" aria-labelledby="branch-request-title">
+        <section className="w-full max-w-md overflow-hidden rounded-2xl border border-teal-100 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+          <div className="flex items-start justify-between bg-gradient-to-r from-teal-600 to-cyan-600 px-5 py-4 text-white">
+            <div>
+              <h2 id="branch-request-title" className="text-lg font-semibold">
+                {doctor?.branchId ? 'Change branch' : 'Request a branch'}
+              </h2>
+              <p className="mt-0.5 text-xs text-teal-100">
+                Select a CareFlow branch to join. The owner will review and approve your request.
+              </p>
+            </div>
+            <button type="button" onClick={() => setBranchModalOpen(false)} aria-label="Close dialog" className="grid h-8 w-8 place-items-center rounded-lg text-white/80 hover:bg-white/15 hover:text-white">
+              <X size={17} />
+            </button>
+          </div>
+          <form onSubmit={event => void requestBranch(event)} className="space-y-4 p-5">
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+              Branch
+              <select
+                required
+                value={branchId}
+                onChange={e => setBranchId(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100 dark:border-slate-700 dark:focus:ring-teal-900/40"
+              >
+                <option value="">Select a branch</option>
+                {branches.map(branch => (
+                  <option key={branch.id} value={branch.id}>
+                    {branch.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBranchModalOpen(false)}
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy || !branchId}
+                className="rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:from-indigo-700 hover:to-blue-700 active:scale-[0.98] disabled:opacity-50"
+              >
+                {busy ? 'Sending…' : 'Submit request'}
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
+    )}
   </PageShell>;
 }

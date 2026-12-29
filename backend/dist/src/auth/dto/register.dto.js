@@ -11,11 +11,16 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.RegisterDto = void 0;
 const swagger_1 = require("@nestjs/swagger");
+const client_1 = require("@prisma/client");
 const class_validator_1 = require("class-validator");
 class RegisterDto {
     fullName;
     email;
     password;
+    role;
+    age;
+    specialization;
+    requestedBranchId;
 }
 exports.RegisterDto = RegisterDto;
 __decorate([
@@ -35,4 +40,32 @@ __decorate([
     (0, class_validator_1.MinLength)(6),
     __metadata("design:type", String)
 ], RegisterDto.prototype, "password", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ enum: [client_1.Role.PATIENT, client_1.Role.DOCTOR], default: client_1.Role.PATIENT }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsIn)([client_1.Role.PATIENT, client_1.Role.DOCTOR]),
+    __metadata("design:type", String)
+], RegisterDto.prototype, "role", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ example: 26, minimum: 1, maximum: 120 }),
+    (0, class_validator_1.ValidateIf)((dto) => dto.role !== client_1.Role.DOCTOR),
+    (0, class_validator_1.IsDefined)(),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(1),
+    (0, class_validator_1.Max)(120),
+    __metadata("design:type", Number)
+], RegisterDto.prototype, "age", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ example: 'Cardiology' }),
+    (0, class_validator_1.ValidateIf)((dto) => dto.role === client_1.Role.DOCTOR),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsNotEmpty)(),
+    __metadata("design:type", String)
+], RegisterDto.prototype, "specialization", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: 'Optional branch requested by a doctor' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], RegisterDto.prototype, "requestedBranchId", void 0);
 //# sourceMappingURL=register.dto.js.map

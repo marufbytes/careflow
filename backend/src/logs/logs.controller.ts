@@ -14,10 +14,10 @@ import { PrismaService } from '../prisma/prisma.service';
 export class LogsController {
   constructor(private prisma: PrismaService) {}
 
-  // Admin: latest 50 audit log entries
+  // Owner: latest 50 audit log entries
   @Get('audit-logs')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.ADMIN)
+  @Roles(Role.OWNER)
   getAuditLogs() {
     return this.prisma.auditLog.findMany({
       take: 50,

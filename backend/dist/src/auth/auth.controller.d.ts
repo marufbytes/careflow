@@ -1,6 +1,7 @@
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { JwtUser } from './jwt-user.interface';
 export declare class AuthController {
     private authService;
@@ -12,6 +13,7 @@ export declare class AuthController {
             createdAt: Date;
             email: string;
             fullName: string;
+            age: number | null;
             role: import("@prisma/client").$Enums.Role;
         };
     }>;
@@ -22,29 +24,93 @@ export declare class AuthController {
             createdAt: Date;
             email: string;
             fullName: string;
+            age: number | null;
             role: import("@prisma/client").$Enums.Role;
         };
     }>;
     me(req: {
         user: JwtUser;
     }): Promise<{
+        doctor: ({
+            branch: {
+                name: string;
+                id: string;
+                address: string;
+                createdAt: Date;
+            } | null;
+        } & {
+            id: string;
+            specialization: string;
+            approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+            slotDurationMinutes: number;
+            userId: string;
+            branchId: string | null;
+        }) | null;
         doctorProfile: ({
             branch: {
                 name: string;
                 id: string;
                 address: string;
                 createdAt: Date;
-            };
+            } | null;
         } & {
-            specialization: string;
             id: string;
+            specialization: string;
+            approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+            slotDurationMinutes: number;
             userId: string;
-            branchId: string;
+            branchId: string | null;
         }) | null;
         id: string;
         createdAt: Date;
         email: string;
         fullName: string;
+        age: number | null;
         role: import("@prisma/client").$Enums.Role;
+    }>;
+    updateProfile(req: {
+        user: JwtUser;
+    }, dto: UpdateProfileDto): Promise<{
+        doctor: ({
+            branch: {
+                name: string;
+                id: string;
+                address: string;
+                createdAt: Date;
+            } | null;
+        } & {
+            id: string;
+            specialization: string;
+            approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+            slotDurationMinutes: number;
+            userId: string;
+            branchId: string | null;
+        }) | null;
+        doctorProfile: ({
+            branch: {
+                name: string;
+                id: string;
+                address: string;
+                createdAt: Date;
+            } | null;
+        } & {
+            id: string;
+            specialization: string;
+            approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+            slotDurationMinutes: number;
+            userId: string;
+            branchId: string | null;
+        }) | null;
+        id: string;
+        createdAt: Date;
+        email: string;
+        fullName: string;
+        age: number | null;
+        role: import("@prisma/client").$Enums.Role;
+    }>;
+    deleteProfile(req: {
+        user: JwtUser;
+    }): Promise<{
+        deleted: boolean;
     }>;
 }

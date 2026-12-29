@@ -21,16 +21,16 @@ describe('RolesGuard', () => {
     }) as unknown as ExecutionContext;
 
   it('allows access when the user role matches the route roles', () => {
-    reflector.getAllAndOverride.mockReturnValue([Role.ADMIN]);
+    reflector.getAllAndOverride.mockReturnValue([Role.OWNER]);
 
-    expect(guard.canActivate(contextFor(Role.ADMIN))).toBe(true);
+    expect(guard.canActivate(contextFor(Role.OWNER))).toBe(true);
     expect(reflector.getAllAndOverride).toHaveBeenCalledWith(ROLES_KEY, [
       undefined,
       undefined,
     ]);
   });
 
-  it.each([Role.ADMIN, Role.DOCTOR])(
+  it.each([Role.OWNER, Role.DOCTOR])(
     'denies a patient access to a %s route',
     (requiredRole) => {
       reflector.getAllAndOverride.mockReturnValue([requiredRole]);

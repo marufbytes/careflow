@@ -1,0 +1,8 @@
+ALTER TYPE "Role" RENAME VALUE 'ADMIN' TO 'OWNER';
+
+CREATE TYPE "DoctorApprovalStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
+
+ALTER TABLE "Doctor"
+  ALTER COLUMN "branchId" DROP NOT NULL,
+  ADD COLUMN "approvalStatus" "DoctorApprovalStatus" NOT NULL DEFAULT 'APPROVED',
+  ADD COLUMN "slotDurationMinutes" INTEGER NOT NULL DEFAULT 15;

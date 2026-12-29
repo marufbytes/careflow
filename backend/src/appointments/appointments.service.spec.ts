@@ -38,7 +38,7 @@ describe('AppointmentsService', () => {
 
     await expect(
       service.book('patient-1', { slotId: 'slot-1' } as any),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toThrow(new ConflictException('This time slot is already booked.'));
 
     const uniqueError = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
       code: 'P2002',
@@ -48,7 +48,7 @@ describe('AppointmentsService', () => {
 
     await expect(
       service.book('patient-1', { slotId: 'slot-1' } as any),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toThrow(new ConflictException('This time slot is already booked.'));
   });
 
   it('throws ConflictException when updateStatus sees a stale version', async () => {
@@ -62,7 +62,7 @@ describe('AppointmentsService', () => {
       service.updateStatus(
         'appointment-1',
         { status: AppointmentStatus.CHECKED_IN, version: 1 },
-        { id: 'admin-1', role: Role.ADMIN } as any,
+        { id: 'owner-1', role: Role.OWNER } as any,
       ),
     ).rejects.toBeInstanceOf(ConflictException);
   });
@@ -80,7 +80,7 @@ describe('AppointmentsService', () => {
     await service.updateStatus(
       'appointment-1',
       { status: AppointmentStatus.CHECKED_IN, version: 1 },
-      { id: 'admin-1', role: Role.ADMIN } as any,
+      { id: 'owner-1', role: Role.OWNER } as any,
     );
 
     expect(prisma.auditLog.create).toHaveBeenCalledWith(

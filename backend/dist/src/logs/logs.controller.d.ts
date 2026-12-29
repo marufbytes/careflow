@@ -11,12 +11,12 @@ export declare class LogsController {
     } & {
         id: string;
         createdAt: Date;
+        actorId: string;
         action: string;
         entityType: string;
         entityId: string;
         oldValue: import("@prisma/client/runtime/library").JsonValue | null;
         newValue: import("@prisma/client/runtime/library").JsonValue | null;
-        actorId: string;
     })[]>;
     getNotifications(req: {
         user: JwtUser;

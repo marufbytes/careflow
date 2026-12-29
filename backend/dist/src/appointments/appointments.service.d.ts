@@ -36,33 +36,36 @@ export declare class AppointmentsService {
                     fullName: string;
                 };
             } & {
-                specialization: string;
                 id: string;
+                specialization: string;
+                approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+                slotDurationMinutes: number;
                 userId: string;
-                branchId: string;
+                branchId: string | null;
             };
         } & {
             id: string;
             branchId: string;
-            doctorId: string;
             startTime: Date;
             endTime: Date;
             isAvailable: boolean;
+            doctorId: string;
         };
         patient: {
             id: string;
             email: string;
             fullName: string;
+            age: number | null;
         };
     } & {
         id: string;
         createdAt: Date;
         slotId: string;
-        status: import("@prisma/client").$Enums.AppointmentStatus;
-        version: number;
-        queueNumber: number;
-        updatedAt: Date;
         patientId: string;
+        status: import("@prisma/client").$Enums.AppointmentStatus;
+        queueNumber: number;
+        version: number;
+        updatedAt: Date;
     }>;
     updateStatus(id: string, dto: UpdateStatusDto, user: JwtUser): Promise<{
         slot: {
@@ -78,33 +81,36 @@ export declare class AppointmentsService {
                     fullName: string;
                 };
             } & {
-                specialization: string;
                 id: string;
+                specialization: string;
+                approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+                slotDurationMinutes: number;
                 userId: string;
-                branchId: string;
+                branchId: string | null;
             };
         } & {
             id: string;
             branchId: string;
-            doctorId: string;
             startTime: Date;
             endTime: Date;
             isAvailable: boolean;
+            doctorId: string;
         };
         patient: {
             id: string;
             email: string;
             fullName: string;
+            age: number | null;
         };
     } & {
         id: string;
         createdAt: Date;
         slotId: string;
-        status: import("@prisma/client").$Enums.AppointmentStatus;
-        version: number;
-        queueNumber: number;
-        updatedAt: Date;
         patientId: string;
+        status: import("@prisma/client").$Enums.AppointmentStatus;
+        queueNumber: number;
+        version: number;
+        updatedAt: Date;
     }>;
     cancelDay(user: JwtUser): Promise<{
         affectedCount: number;
@@ -123,33 +129,36 @@ export declare class AppointmentsService {
                     fullName: string;
                 };
             } & {
-                specialization: string;
                 id: string;
+                specialization: string;
+                approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+                slotDurationMinutes: number;
                 userId: string;
-                branchId: string;
+                branchId: string | null;
             };
         } & {
             id: string;
             branchId: string;
-            doctorId: string;
             startTime: Date;
             endTime: Date;
             isAvailable: boolean;
+            doctorId: string;
         };
         patient: {
             id: string;
             email: string;
             fullName: string;
+            age: number | null;
         };
     } & {
         id: string;
         createdAt: Date;
         slotId: string;
-        status: import("@prisma/client").$Enums.AppointmentStatus;
-        version: number;
-        queueNumber: number;
-        updatedAt: Date;
         patientId: string;
+        status: import("@prisma/client").$Enums.AppointmentStatus;
+        queueNumber: number;
+        version: number;
+        updatedAt: Date;
     })[]>;
     findAll(user: JwtUser): Promise<({
         slot: {
@@ -165,33 +174,36 @@ export declare class AppointmentsService {
                     fullName: string;
                 };
             } & {
-                specialization: string;
                 id: string;
+                specialization: string;
+                approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+                slotDurationMinutes: number;
                 userId: string;
-                branchId: string;
+                branchId: string | null;
             };
         } & {
             id: string;
             branchId: string;
-            doctorId: string;
             startTime: Date;
             endTime: Date;
             isAvailable: boolean;
+            doctorId: string;
         };
         patient: {
             id: string;
             email: string;
             fullName: string;
+            age: number | null;
         };
     } & {
         id: string;
         createdAt: Date;
         slotId: string;
-        status: import("@prisma/client").$Enums.AppointmentStatus;
-        version: number;
-        queueNumber: number;
-        updatedAt: Date;
         patientId: string;
+        status: import("@prisma/client").$Enums.AppointmentStatus;
+        queueNumber: number;
+        version: number;
+        updatedAt: Date;
     })[]>;
     getQueue(doctorId: string): Promise<QueueSnapshot>;
     streamQueue(doctorId: string): Observable<MessageEvent>;

@@ -2,20 +2,20 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Activity, Building2, CalendarDays } from 'lucide-react';
 import { PageShell } from '@/components/navbar';
-import { api, apiUrl, type Appointment, type User } from '@/lib/api';
+import { StatCard, StatusPill } from '@/components/dashboard-ui';
+import { api, apiUrl, formatDateTime, type Appointment } from '@/lib/api';
 
 type Branch = { id: string; name: string; address: string };
 type Doctor = { id: string; branchId: string; specialization: string; user: { fullName: string } };
 type Slot = { id: string; doctorId: string; startTime: string; endTime: string; isAvailable: boolean };
-type Notification = { id: string; message: string; createdAt: string };
 type Queue = { nowServing: number | null };
-const dateTime = (value: string) => new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
 export default function PatientPage() {
   const router = useRouter();
   const [branches, setBranches] = useState<Branch[]>([]); const [doctors, setDoctors] = useState<Doctor[]>([]); const [slots, setSlots] = useState<Slot[]>([]);
-  const [appointments, setAppointments] = useState<Appointment[]>([]); const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [branchId, setBranchId] = useState(''); const [doctorId, setDoctorId] = useState(''); const [selectedSlot, setSelectedSlot] = useState(''); const [nowServing, setNowServing] = useState<Record<string, number | null>>({});
   const [message, setMessage] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
 
@@ -23,7 +23,7 @@ export default function PatientPage() {
   useEffect(() => {
     if (!localStorage.getItem('careflow_token')) { router.replace('/login'); return; }
     void Promise.all([
-      api<Branch[]>('/branches').then(setBranches), loadAppointments(), api<Notification[]>('/notifications').then(setNotifications),
+      api<Branch[]>('/branches').then(setBranches), loadAppointments(),
     ]).catch(e => setError(e instanceof Error ? e.message : 'Could not load dashboard'));
   }, [router, loadAppointments]);
   useEffect(() => {
@@ -56,15 +56,98 @@ export default function PatientPage() {
     finally { setBusy(false); }
   }
 
-  return <PageShell title="Patient dashboard"><div className="grid gap-5 lg:grid-cols-[1.15fr_.85fr]">
-    <section className="rounded-2xl border border-blue-100 bg-white p-5 shadow-sm"><h2 className="text-lg font-semibold">Book an appointment</h2><div className="mt-4 grid gap-3 sm:grid-cols-2">
-      <label className="text-sm font-medium text-slate-600">Branch<select value={branchId} onChange={e => setBranchId(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"><option value="">Choose a branch</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-      <label className="text-sm font-medium text-slate-600">Doctor<select disabled={!branchId} value={doctorId} onChange={e => setDoctorId(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5"><option value="">Choose a doctor</option>{doctors.map(d => <option key={d.id} value={d.id}>{d.user.fullName} · {d.specialization}</option>)}</select></label>
+  const activeAppointments = appointments.filter(a => ['BOOKED', 'CHECKED_IN', 'IN_PROGRESS'].includes(a.status)).length;
+  const servingNow = Object.values(nowServing).find(value => value !== null && value !== undefined) ?? '—';
+
+  return <PageShell
+    title="Patient dashboard"
+    subtitle="Book an appointment at any Dhaka branch and follow your live queue in real time."
+    theme="patient"
+  >
+    <div className="mb-5 grid gap-3 sm:grid-cols-3">
+      <StatCard label="Active appointments" value={activeAppointments} hint="Visits in your care journey" icon={CalendarDays} tone="blue" />
+      <StatCard label="Now serving" value={servingNow} hint="Live across your doctors’ queues" icon={Activity} tone="violet" />
+      <StatCard label="Care branches" value={branches.length} hint="Available Dhaka locations" icon={Building2} tone="teal" />
     </div>
-    {doctorId && <><p className="mt-4 text-sm font-medium text-slate-600">Available times</p><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{slots.filter(s => s.isAvailable).map(s => <button key={s.id} onClick={() => setSelectedSlot(s.id)} className={`rounded-lg border px-3 py-3 text-sm ${selectedSlot === s.id ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-slate-200 hover:border-blue-300'}`}>{new Date(s.startTime).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</button>)}</div>{slots.filter(s => s.isAvailable).length === 0 && <p className="mt-3 text-sm text-slate-500">No available times for this doctor.</p>}<button disabled={!selectedSlot || busy} onClick={() => void book()} className="mt-4 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Booking…' : 'Book appointment'}</button></>}
-    {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}{error.toLowerCase().includes('conflict') || error.toLowerCase().includes('booked') ? ' Please choose another time.' : ''}</p>}{message && <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{message}</p>}</section>
-    <section className="rounded-2xl border border-blue-100 bg-white p-5 shadow-sm"><h2 className="text-lg font-semibold">Notifications</h2>{notifications.length ? <ul className="mt-3 divide-y divide-slate-100">{notifications.map(n => <li key={n.id} className="py-3"><p className="text-sm">{n.message}</p><p className="mt-1 text-xs text-slate-400">{dateTime(n.createdAt)}</p></li>)}</ul> : <p className="mt-3 text-sm text-slate-500">You’re all caught up.</p>}</section>
-  </div>
-  <section className="mt-5 rounded-2xl border border-blue-100 bg-white p-5 shadow-sm"><h2 className="text-lg font-semibold">My appointments &amp; live queue</h2>{appointments.length ? <div className="mt-3 grid gap-3 md:grid-cols-2">{appointments.map(a => <article key={a.id} className="rounded-xl border border-slate-100 bg-slate-50/70 p-4"><div className="flex items-start justify-between gap-2"><div><p className="font-semibold">{a.slot.doctor?.user?.fullName ?? 'Doctor'}</p><p className="mt-1 text-sm text-slate-500">{a.slot.branch?.name ?? ''}</p></div><span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-800">{a.status.replaceAll('_', ' ')}</span></div><p className="mt-3 text-sm text-slate-600">{dateTime(a.slot.startTime)}</p><p className="mt-2 text-sm text-slate-600">Queue #{a.queueNumber} <span className="mx-1 text-slate-300">·</span> Now serving <strong>{nowServing[a.slot.doctorId] ?? '—'}</strong></p></article>)}</div> : <p className="mt-3 text-sm text-slate-500">No appointments yet.</p>}</section>
+    <section className="rounded-2xl border border-indigo-100/80 bg-white/95 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
+      <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">Book an appointment</h2>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="text-sm font-medium text-slate-600 dark:text-slate-300">Branch<select value={branchId} onChange={e => setBranchId(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100 dark:border-slate-700 dark:focus:ring-blue-900/40"><option value="">Choose a branch</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+        <label className="text-sm font-medium text-slate-600 dark:text-slate-300">Doctor<select disabled={!branchId} value={doctorId} onChange={e => setDoctorId(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100 disabled:opacity-60 dark:border-slate-700 dark:focus:ring-blue-900/40"><option value="">Choose a doctor</option>{doctors.map(d => <option key={d.id} value={d.id}>{d.user.fullName} · {d.specialization}</option>)}</select></label>
+      </div>
+      {doctorId && <>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-medium text-slate-600 dark:text-slate-300">Time slots</p>
+          <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Available</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-rose-300 dark:bg-rose-700" />Booked</span>
+          </div>
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+          {slots.map(s => {
+            const isSelected = selectedSlot === s.id;
+            if (!s.isAvailable) {
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  disabled
+                  className="cursor-not-allowed rounded-xl border border-rose-200/70 bg-rose-50/50 px-3 py-3 text-sm text-rose-400 line-through dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-400/70"
+                >
+                  {formatDateTime(s.startTime)}
+                </button>
+              );
+            }
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setSelectedSlot(s.id)}
+                className={`rounded-xl border px-3 py-3 text-sm font-medium transition-all duration-150 active:scale-[0.98] ${
+                  isSelected
+                    ? 'border-transparent bg-gradient-to-r from-blue-600 to-teal-500 text-white shadow-md shadow-blue-500/25 ring-2 ring-blue-300/60'
+                    : 'border-emerald-200 bg-emerald-50/70 text-emerald-900 hover:-translate-y-0.5 hover:border-teal-400 hover:bg-teal-50 hover:shadow-md dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-200 dark:hover:border-teal-500/70 dark:hover:bg-teal-950/60'
+                }`}
+              >
+                {formatDateTime(s.startTime)}
+              </button>
+            );
+          })}
+        </div>
+        {slots.filter(s => s.isAvailable).length === 0 && <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">No available times for this doctor.</p>}
+        <button
+          disabled={!selectedSlot || busy}
+          onClick={() => void book()}
+          className="mt-4 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:from-indigo-700 hover:to-blue-700 active:scale-[0.98] disabled:opacity-50"
+        >
+          {busy ? 'Booking…' : 'Book appointment'}
+        </button>
+      </>}
+      {error && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">{error}</p>}
+      {message && <p className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300">{message}</p>}
+    </section>
+    <section className="mt-5 rounded-2xl border border-indigo-100/80 bg-white/95 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">My appointments &amp; live queue</h2>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-700 dark:bg-teal-950/60 dark:text-teal-300"><span className="h-1.5 w-1.5 rounded-full bg-teal-500" />Updates automatically</span>
+      </div>
+      {appointments.length ? <div className="mt-3 grid gap-3 md:grid-cols-2">{appointments.map(a => (
+        <article key={a.id} className="rounded-xl border border-indigo-100/80 bg-gradient-to-br from-white to-indigo-50/30 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md dark:border-slate-700/80 dark:from-slate-800/80 dark:to-slate-900/80">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="font-semibold text-slate-800 dark:text-white">{a.slot.doctor?.user?.fullName ?? 'Doctor'}</p>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{a.slot.branch?.name ?? ''}</p>
+            </div>
+            <StatusPill status={a.status} />
+          </div>
+          <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{formatDateTime(a.slot.startTime)}</p>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            Queue <strong className="text-indigo-700 dark:text-indigo-300">#{a.queueNumber}</strong>
+            <span className="mx-2 text-slate-300 dark:text-slate-600">·</span>
+            Now serving <strong className="text-teal-600 dark:text-teal-300">{nowServing[a.slot.doctorId] ?? '—'}</strong>
+          </p>
+        </article>
+      ))}</div> : <div className="mt-3 rounded-xl border border-indigo-100/70 bg-indigo-50/40 px-4 py-8 text-center dark:border-slate-800 dark:bg-slate-800/40"><CalendarDays className="mx-auto text-indigo-400" size={24} /><p className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200">No appointments yet</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Choose a branch and time to book your first visit.</p></div>}
+    </section>
   </PageShell>;
 }

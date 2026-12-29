@@ -7,7 +7,7 @@ import { JwtUser } from '../jwt-user.interface';
 // Checks the user's role against @Roles(...).
 // Always use it AFTER JwtAuthGuard so req.user exists:
 //   @UseGuards(JwtAuthGuard, RolesGuard)
-//   @Roles(Role.ADMIN)
+//   @Roles(Role.OWNER)
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
