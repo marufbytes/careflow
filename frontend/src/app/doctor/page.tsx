@@ -94,7 +94,7 @@ export default function DoctorPage() {
       });
       setDoctor(updated);
       setBranchModalOpen(false);
-      setNotice('Your schedule and room change request was sent to the owner for approval.');
+      setNotice('Your schedule and room request was sent to the owner.');
       await loadDashboard();
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not submit branch request'); }
     finally { setBusy(false); }
@@ -112,6 +112,30 @@ export default function DoctorPage() {
     finally { setBusy(false); }
   }
 
+  async function cancelDoctorRequest() {
+    if (!window.confirm('Cancel this schedule, room, or branch request?')) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await api('/doctors/me/join-request/cancel', { method: 'PATCH' });
+      setNotice('Your request was cancelled. Your current approved schedule is unchanged.');
+      await loadDashboard();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not cancel request');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openRequestModal() {
+    if (!doctor) return;
+    setBranchId(doctor.requestedBranchId ?? doctor.branchId ?? '');
+    setSpecialization(doctor.specialization ?? '');
+    setScheduleStartTime(doctor.requestedScheduleStartTime ?? doctor.scheduleStartTime ?? '09:00');
+    setScheduleEndTime(doctor.requestedScheduleEndTime ?? doctor.scheduleEndTime ?? '13:00');
+    setRoomNumber(doctor.requestedRoomNumber ?? doctor.roomNumber ?? '');
+    setBranchModalOpen(true);
+  }
+
   async function cancelDay() {
     if (!window.confirm('Cancel all of today’s remaining appointments and notify patients?')) return;
     setBusy(true); setError(''); setNotice('');
@@ -127,7 +151,16 @@ export default function DoctorPage() {
   const current = appointments.find(a => a.status === 'IN_PROGRESS');
   const nowServing = current ?? appointments.find(a => ['BOOKED', 'CHECKED_IN'].includes(a.status));
   const waiting = appointments.filter(a => ['BOOKED', 'CHECKED_IN'].includes(a.status)).length;
-  const statusMessage = !doctor?.branchId
+  const hasOpenRequest = doctor?.approvalStatus === 'PENDING' || doctor?.approvalStatus === 'CHANGES_REQUESTED';
+  const displayBranch = hasOpenRequest ? doctor?.requestedBranch ?? doctor?.branch : doctor?.branch;
+  const displayRoom = hasOpenRequest ? doctor?.requestedRoomNumber ?? doctor?.roomNumber : doctor?.roomNumber;
+  const displayStart = hasOpenRequest ? doctor?.requestedScheduleStartTime ?? doctor?.scheduleStartTime : doctor?.scheduleStartTime;
+  const displayEnd = hasOpenRequest ? doctor?.requestedScheduleEndTime ?? doctor?.scheduleEndTime : doctor?.scheduleEndTime;
+  const statusMessage = doctor?.approvalStatus === 'CHANGES_REQUESTED'
+    ? 'The owner requested a different branch, room, or working time. Update your request and resubmit.'
+    : doctor?.approvalStatus === 'PENDING'
+      ? 'Your request is waiting for owner approval.'
+      : !doctor?.branchId
     ? 'Welcome! Request to join a branch with your specialization and working hours to start seeing patients.'
     : doctor.approvalStatus === 'APPROVED'
       ? 'Your account is approved. You can manage today’s queue or request a branch transfer anytime.'
@@ -156,7 +189,7 @@ export default function DoctorPage() {
       <section className={`mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 shadow-sm transition hover:shadow-md ${
         doctor.approvalStatus === 'REJECTED'
           ? 'border-rose-200 bg-gradient-to-r from-rose-50/90 to-white dark:border-rose-800/60 dark:from-rose-950/40 dark:to-slate-900/80'
-          : doctor.approvalStatus === 'PENDING'
+          : doctor.approvalStatus === 'PENDING' || doctor.approvalStatus === 'CHANGES_REQUESTED'
             ? 'border-amber-200 bg-gradient-to-r from-amber-50/90 to-white dark:border-amber-800/60 dark:from-amber-950/35 dark:to-slate-900/80'
             : 'border-teal-200/80 bg-gradient-to-r from-teal-50/70 via-white to-white dark:border-teal-800/50 dark:from-teal-950/35 dark:via-slate-900/80 dark:to-slate-900/80'
       }`}>
@@ -164,7 +197,7 @@ export default function DoctorPage() {
           <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-md ${
             doctor.approvalStatus === 'REJECTED'
               ? 'bg-rose-500 shadow-rose-500/25'
-              : doctor.approvalStatus === 'PENDING'
+              : doctor.approvalStatus === 'PENDING' || doctor.approvalStatus === 'CHANGES_REQUESTED'
                 ? 'bg-amber-500 shadow-amber-500/25'
                 : 'bg-teal-600 shadow-teal-500/25'
           }`}>
@@ -173,7 +206,7 @@ export default function DoctorPage() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-semibold text-slate-900 dark:text-white">
-                {doctor.branch?.name ?? 'No branch assigned'}
+                {displayBranch?.name ?? 'No branch assigned'}
               </h2>
               <StatusPill status={doctor.approvalStatus} />
               {doctor.specialization && (
@@ -181,40 +214,32 @@ export default function DoctorPage() {
                   {doctor.specialization}
                 </span>
               )}
-              {doctor.roomNumber && (
+              {displayRoom && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100/80 px-2.5 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300">
                   <DoorOpen size={12} />
-                  {doctor.roomNumber}
+                  {displayRoom}
                 </span>
               )}
-              {doctor.scheduleStartTime && doctor.scheduleEndTime && (
+              {displayStart && displayEnd && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                   <Clock size={12} />
-                  {doctor.scheduleStartTime} - {doctor.scheduleEndTime}
+                  {displayStart} - {displayEnd}
                 </span>
               )}
             </div>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{statusMessage}</p>
-            {doctor.branch?.address && (
-              <p className="mt-0.5 text-xs text-slate-400">{doctor.branch.address}</p>
+            {doctor.approvalStatus === 'CHANGES_REQUESTED' && doctor.ownerRequestNote && (
+              <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">Owner note: {doctor.ownerRequestNote}</p>
+            )}
+            {displayBranch?.address && (
+              <p className="mt-0.5 text-xs text-slate-400">{displayBranch.address}</p>
             )}
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setBranchId(doctor.branchId ?? '');
-            setSpecialization(doctor.specialization ?? '');
-            setScheduleStartTime(doctor.scheduleStartTime ?? '09:00');
-            setScheduleEndTime(doctor.scheduleEndTime ?? '13:00');
-            setRoomNumber(doctor.roomNumber ?? '');
-            setBranchModalOpen(true);
-          }}
-          className="inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-semibold text-teal-700 shadow-xs transition hover:border-teal-400 hover:bg-teal-50 active:scale-[0.98] dark:border-teal-700/60 dark:bg-slate-800 dark:text-teal-300 dark:hover:bg-teal-950/50"
-        >
-          <Building2 size={15} />
-          Request Schedule / Room Change
-        </button>
+        {hasOpenRequest ? <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={busy} onClick={openRequestModal} className="rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-indigo-700 hover:to-blue-700 disabled:opacity-50">Change Time &amp; Resubmit</button>
+          <button type="button" disabled={busy} onClick={() => void cancelDoctorRequest()} className="rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50 dark:border-rose-900/60 dark:bg-slate-900 dark:text-rose-300">Cancel Request</button>
+        </div> : <button type="button" onClick={openRequestModal} className="inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-semibold text-teal-700 shadow-xs transition hover:border-teal-400 hover:bg-teal-50 active:scale-[0.98] dark:border-teal-700/60 dark:bg-slate-800 dark:text-teal-300 dark:hover:bg-teal-950/50"><Building2 size={15} />Request Schedule / Room Change</button>}
       </section>
     )}
 
@@ -282,7 +307,7 @@ export default function DoctorPage() {
           <div className="flex items-start justify-between bg-gradient-to-r from-teal-600 to-cyan-600 px-5 py-4 text-white">
             <div>
               <h2 id="branch-request-title" className="text-lg font-semibold">
-                Request Schedule / Room Change
+                Change Schedule / Room Request
               </h2>
               <p className="mt-0.5 text-xs text-teal-100">
                 Request a branch, preferred room, or working hours. The owner reviews and approves every change.

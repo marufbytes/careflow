@@ -73,6 +73,7 @@ export function StatusPill({ status }: { status: string }) {
     COMPLETED: 'bg-emerald-100 text-emerald-800 ring-emerald-300/70 dark:bg-emerald-500/20 dark:text-emerald-300 dark:ring-emerald-400/30',
     APPROVED: 'bg-emerald-100 text-emerald-800 ring-emerald-300/70 dark:bg-emerald-500/20 dark:text-emerald-300 dark:ring-emerald-400/30',
     PENDING: 'bg-amber-100 text-amber-800 ring-amber-300/70 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-400/30',
+    CHANGES_REQUESTED: 'bg-amber-100 text-amber-800 ring-amber-300/70 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-400/30',
     REJECTED: 'bg-rose-100 text-rose-800 ring-rose-300/70 dark:bg-rose-500/20 dark:text-rose-300 dark:ring-rose-400/30',
     RESCHEDULE_REQUIRED: 'bg-rose-100 text-rose-800 ring-rose-300/70 dark:bg-rose-500/20 dark:text-rose-300 dark:ring-rose-400/30',
     CANCELLED: 'bg-slate-200/80 text-slate-700 ring-slate-300/70 dark:bg-slate-700/60 dark:text-slate-300 dark:ring-slate-600/50',

@@ -48,17 +48,23 @@ export const formatTime = (value: string) => new Date(value).toLocaleTimeString(
 });
 
 export type Role = 'PATIENT' | 'DOCTOR' | 'OWNER';
-export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type ApprovalStatus = 'PENDING' | 'CHANGES_REQUESTED' | 'APPROVED' | 'REJECTED';
 export type DoctorProfile = {
   id: string;
   branchId: string | null;
+  requestedBranchId?: string | null;
   specialization: string;
   roomNumber?: string | null;
+  requestedRoomNumber?: string | null;
   scheduleStartTime?: string | null;
   scheduleEndTime?: string | null;
+  requestedScheduleStartTime?: string | null;
+  requestedScheduleEndTime?: string | null;
+  ownerRequestNote?: string | null;
   approvalStatus: ApprovalStatus;
   slotDurationMinutes: number;
   branch?: { id: string; name: string; address: string } | null;
+  requestedBranch?: { id: string; name: string; address: string } | null;
 };
 export type User = {
   id: string;

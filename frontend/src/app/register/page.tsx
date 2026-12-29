@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { HeartPulse, Stethoscope } from 'lucide-react';
 import { AuthLayout } from '@/components/auth-layout';
 import { api, type User } from '@/lib/api';
+
+type Branch = { id: string; name: string };
 
 const inputClass =
   'mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-3 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40';
@@ -17,18 +19,34 @@ export default function RegisterPage() {
   const [age, setAge] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [branchId, setBranchId] = useState('');
+  const [specialization, setSpecialization] = useState('');
+  const [roomNumber, setRoomNumber] = useState('');
+  const [scheduleStartTime, setScheduleStartTime] = useState('09:00');
+  const [scheduleEndTime, setScheduleEndTime] = useState('13:00');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (role !== 'DOCTOR') return;
+    void api<Branch[]>('/branches').then(setBranches).catch(() => setBranches([]));
+  }, [role]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError('');
     setBusy(true);
-    // Doctors only need name, email, and password here.
-    // Branch, specialization, and hours are sent later from the /doctor join request.
     const body = role === 'PATIENT'
       ? { role, fullName, age: Number(age), email, password }
-      : { role, fullName, email, password };
+      : {
+          role, fullName, email, password,
+          requestedBranchId: branchId || undefined,
+          specialization: specialization.trim() || undefined,
+          roomNumber: roomNumber.trim() || undefined,
+          scheduleStartTime,
+          scheduleEndTime,
+        };
     try {
       await api<{ accessToken: string; user: User }>('/auth/register', { method: 'POST', body: JSON.stringify(body) });
       router.push('/login?registered=true');
@@ -81,9 +99,16 @@ export default function RegisterPage() {
         <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Email<input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" className={inputClass} /></label>
         <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Password<input required minLength={6} type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 6 characters" className={inputClass} /></label>
         {role === 'DOCTOR' && (
-          <p className="rounded-xl border border-teal-100 bg-teal-50/60 px-3.5 py-2.5 text-xs text-teal-800 dark:border-teal-900/50 dark:bg-teal-950/30 dark:text-teal-300">
-            After signing in, open your Doctor dashboard to request a branch with your specialization and working hours.
-          </p>
+          <div className="space-y-4 rounded-xl border border-teal-100 bg-teal-50/40 p-3.5 dark:border-teal-900/50 dark:bg-teal-950/20">
+            <p className="text-xs text-teal-800 dark:text-teal-300">Your schedule request will be sent to the Owner for review.</p>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Requested branch<select value={branchId} onChange={e => setBranchId(e.target.value)} className={inputClass}><option value="">Choose later</option>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Specialization<input value={specialization} onChange={e => setSpecialization(e.target.value)} placeholder="e.g. Cardiology" className={inputClass} /></label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Preferred room<input value={roomNumber} onChange={e => setRoomNumber(e.target.value)} placeholder="Optional" className={inputClass} /></label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Start<input required type="time" value={scheduleStartTime} onChange={e => setScheduleStartTime(e.target.value)} className={inputClass} /></label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">End<input required type="time" value={scheduleEndTime} onChange={e => setScheduleEndTime(e.target.value)} className={inputClass} /></label>
+            </div>
+          </div>
         )}
         {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">{error}</p>}
         <button disabled={busy} className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 py-3 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:from-indigo-700 hover:to-blue-700 active:scale-[0.98] disabled:opacity-60">{busy ? 'Creating account…' : role === 'PATIENT' ? 'Create patient account' : 'Create doctor account'}</button>

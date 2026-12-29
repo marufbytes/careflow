@@ -22,13 +22,19 @@ type Branch = { id: string; name: string; address: string };
 type Doctor = {
   id: string;
   branchId: string | null;
+  requestedBranchId?: string | null;
   specialization: string;
   roomNumber?: string | null;
+  requestedRoomNumber?: string | null;
   scheduleStartTime?: string | null;
   scheduleEndTime?: string | null;
-  approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
+  requestedScheduleStartTime?: string | null;
+  requestedScheduleEndTime?: string | null;
+  ownerRequestNote?: string | null;
+  approvalStatus: 'PENDING' | 'CHANGES_REQUESTED' | 'APPROVED' | 'REJECTED';
   user: { fullName: string; email: string };
   branch: Branch | null;
+  requestedBranch?: Branch | null;
 };
 type DoctorForm = {
   fullName: string;
@@ -93,6 +99,8 @@ export default function OwnerPage() {
   const [formMessage, setFormMessage] = useState('');
   const [savingDoctor, setSavingDoctor] = useState(false);
   const [roomInputs, setRoomInputs] = useState<Record<string, string>>({});
+  const [requestNotes, setRequestNotes] = useState<Record<string, string>>({});
+  const [askingDoctorId, setAskingDoctorId] = useState<string | null>(null);
   const [requestErrors, setRequestErrors] = useState<Record<string, string>>({});
 
   const loadAppointments = useCallback(async () => setAppointments(await api<Appointment[]>('/appointments')), []);
@@ -159,7 +167,7 @@ export default function OwnerPage() {
     setError('');
     setRequestErrors((prev) => ({ ...prev, [doctorId]: '' }));
     const doctor = pendingDoctors.find((item) => item.id === doctorId);
-    const roomNumber = (roomInputs[doctorId] ?? doctor?.roomNumber ?? '').trim();
+    const roomNumber = (roomInputs[doctorId] ?? doctor?.requestedRoomNumber ?? doctor?.roomNumber ?? '').trim();
     if (status === 'APPROVED' && !roomNumber) {
       setRequestErrors((prev) => ({
         ...prev,
@@ -171,7 +179,14 @@ export default function OwnerPage() {
       await api(`/doctors/${doctorId}/approval`, {
         method: 'PATCH',
         body: JSON.stringify(
-          status === 'APPROVED' ? { status, roomNumber } : { status },
+          status === 'APPROVED'
+            ? {
+                status,
+                roomNumber,
+                scheduleStartTime: doctor?.requestedScheduleStartTime ?? doctor?.scheduleStartTime,
+                scheduleEndTime: doctor?.requestedScheduleEndTime ?? doctor?.scheduleEndTime,
+              }
+            : { status },
         ),
       });
       setRoomInputs((prev) => {
@@ -183,6 +198,27 @@ export default function OwnerPage() {
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Could not update doctor request';
       setRequestErrors((prev) => ({ ...prev, [doctorId]: msg }));
+      if (e instanceof ApiError && e.status === 409) {
+        setRequestNotes((prev) => ({ ...prev, [doctorId]: msg }));
+        setAskingDoctorId(doctorId);
+      }
+    }
+  }
+
+  async function requestDoctorChanges(doctorId: string) {
+    setRequestErrors((prev) => ({ ...prev, [doctorId]: '' }));
+    try {
+      await api(`/doctors/${doctorId}/request-changes`, {
+        method: 'PATCH',
+        body: JSON.stringify({ note: requestNotes[doctorId]?.trim() || undefined }),
+      });
+      setAskingDoctorId(null);
+      await Promise.all([loadDirectory(), loadLogs()]);
+    } catch (e) {
+      setRequestErrors((prev) => ({
+        ...prev,
+        [doctorId]: e instanceof Error ? e.message : 'Could not request changes',
+      }));
     }
   }
 
@@ -230,7 +266,44 @@ export default function OwnerPage() {
         </div>
         <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 ring-1 ring-amber-300/60 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-400/30">{pendingDoctors.length} pending</span>
       </div>
-      {pendingDoctors.length ? <div className="max-h-96 overflow-y-auto pr-1"><div className="grid gap-3 md:grid-cols-2">{pendingDoctors.map(doctor => <article key={doctor.id} className="rounded-xl border border-amber-200/70 bg-white/95 p-4 shadow-xs transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-900/80"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-slate-800 dark:text-white">{doctor.user.fullName}</p><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{doctor.specialization} · {doctor.user.email}</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Requested branch: <strong>{doctor.branch?.name ?? 'No branch selected'}</strong></p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Requested time: <strong>{doctor.scheduleStartTime && doctor.scheduleEndTime ? `${doctor.scheduleStartTime} - ${doctor.scheduleEndTime}` : 'Not specified'}</strong> · Preferred room: <strong>{doctor.roomNumber ?? 'Not specified'}</strong></p></div><StatusPill status={doctor.approvalStatus} /></div><div className="mt-3 flex flex-wrap items-center gap-2"><input aria-label={`Room number for ${doctor.user.fullName}`} type="text" placeholder="Room (e.g. Room 101)" value={roomInputs[doctor.id] ?? doctor.roomNumber ?? ''} onChange={e => setRoomInputs(prev => ({ ...prev, [doctor.id]: e.target.value }))} className="min-w-[140px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40" /><button onClick={() => void reviewDoctor(doctor.id, 'APPROVED')} className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98]"><Check size={14} />Approve</button><button onClick={() => void reviewDoctor(doctor.id, 'REJECTED')} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 active:scale-[0.98] dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-950/70"><X size={14} />Reject</button></div>{requestErrors[doctor.id] && <p role="alert" className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">{requestErrors[doctor.id]}</p>}</article>)}</div></div> : <p className="rounded-xl border border-amber-100 bg-white/80 px-4 py-5 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">No requests waiting for review.</p>}
+      {pendingDoctors.length ? (
+        <div className="max-h-96 overflow-y-auto pr-1">
+          <div className="grid gap-3 md:grid-cols-2">
+            {pendingDoctors.map(doctor => {
+              const waitingForDoctor = doctor.approvalStatus === 'CHANGES_REQUESTED';
+              const requestBranch = doctor.requestedBranch ?? doctor.branch;
+              const requestStart = doctor.requestedScheduleStartTime ?? doctor.scheduleStartTime;
+              const requestEnd = doctor.requestedScheduleEndTime ?? doctor.scheduleEndTime;
+              return <article key={doctor.id} className="rounded-xl border border-amber-200/70 bg-white/95 p-4 shadow-xs dark:border-slate-700 dark:bg-slate-900/80">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-slate-800 dark:text-white">{doctor.user.fullName}</p>
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{doctor.specialization} · {doctor.user.email}</p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Requested branch: <strong>{requestBranch?.name ?? 'No branch selected'}</strong></p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Requested time: <strong>{requestStart && requestEnd ? `${requestStart} - ${requestEnd}` : 'Not specified'}</strong> · Preferred room: <strong>{doctor.requestedRoomNumber ?? doctor.roomNumber ?? 'Not specified'}</strong></p>
+                  </div>
+                  {waitingForDoctor
+                    ? <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-300 dark:bg-amber-500/20 dark:text-amber-300">Waiting for doctor</span>
+                    : <StatusPill status={doctor.approvalStatus} />}
+                </div>
+                {!waitingForDoctor && <>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <input aria-label={`Room number for ${doctor.user.fullName}`} type="text" placeholder="Room (e.g. Room 101)" value={roomInputs[doctor.id] ?? doctor.requestedRoomNumber ?? doctor.roomNumber ?? ''} onChange={e => setRoomInputs(prev => ({ ...prev, [doctor.id]: e.target.value }))} className="min-w-[140px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40" />
+                    <button onClick={() => void reviewDoctor(doctor.id, 'APPROVED')} className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:from-emerald-700 hover:to-teal-700"><Check size={14} />Approve</button>
+                    <button onClick={() => void reviewDoctor(doctor.id, 'REJECTED')} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300"><X size={14} />Reject</button>
+                    <button onClick={() => setAskingDoctorId(askingDoctorId === doctor.id ? null : doctor.id)} className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300">Ask for Another Time</button>
+                  </div>
+                  {askingDoctorId === doctor.id && <div className="mt-3 space-y-2">
+                    <textarea aria-label={`Note for ${doctor.user.fullName}`} rows={2} value={requestNotes[doctor.id] ?? ''} onChange={e => setRequestNotes(prev => ({ ...prev, [doctor.id]: e.target.value }))} placeholder="Tell the doctor what needs to change (optional)." className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 dark:border-slate-700 dark:bg-slate-800 dark:focus:ring-amber-900/40" />
+                    <button onClick={() => void requestDoctorChanges(doctor.id)} className="rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-700">Send request</button>
+                  </div>}
+                </>}
+                {requestErrors[doctor.id] && <p role="alert" className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">{requestErrors[doctor.id]}</p>}
+              </article>;
+            })}
+          </div>
+        </div>
+      ) : <p className="rounded-xl border border-amber-100 bg-white/80 px-4 py-5 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">No requests waiting for review.</p>}
     </section>
 
     <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
