@@ -1,7 +1,7 @@
 # CareFlow
 
-- **Live Frontend URL:** [TBD](https://careflow-marufbytes.vercel.app/login)
-- **Live Backend URL:** [TBD](https://careflow-5by0.onrender.com)
+- **Live Frontend URL:** [Live Site](https://careflow-marufbytes.vercel.app/login)
+- **Live Backend URL:** [Backend](https://careflow-5by0.onrender.com)
 
 CareFlow is a multi-branch healthcare appointment platform with doctor scheduling, patient booking, and a live queue.
 
