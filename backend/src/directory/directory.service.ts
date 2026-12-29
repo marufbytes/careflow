@@ -74,8 +74,21 @@ export class DirectoryService {
     });
   }
 
-  async getSlots(doctorId?: string) {
-    const { start, end } = getDhakaDayRange(new Date());
+  async getSlots(doctorId?: string, date?: string) {
+    let targetDate = new Date();
+    if (date) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        throw new BadRequestException('date must use YYYY-MM-DD format.');
+      }
+      targetDate = new Date(`${date}T00:00:00${DHAKA_UTC_OFFSET}`);
+      const parsedDay = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Dhaka',
+      }).format(targetDate);
+      if (Number.isNaN(targetDate.getTime()) || parsedDay !== date) {
+        throw new BadRequestException('date must be a valid calendar date.');
+      }
+    }
+    const { start, end } = getDhakaDayRange(targetDate);
 
     if (!doctorId) {
       return this.prisma.timeSlot.findMany({
@@ -111,6 +124,7 @@ export class DirectoryService {
         doctor.slotDurationMinutes,
         doctor.scheduleStartTime,
         doctor.scheduleEndTime,
+        targetDate,
       );
       return this.prisma.timeSlot.findMany({
         where: { doctorId, startTime: { gte: start, lt: end } },
@@ -501,13 +515,14 @@ export class DirectoryService {
     durationMinutes: number,
     scheduleStartTime: string,
     scheduleEndTime: string,
+    targetDate = new Date(),
   ) {
     const today = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Dhaka',
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
-    }).format(new Date());
+    }).format(targetDate);
 
     const windowStart = new Date(
       `${today}T${scheduleStartTime}:00${DHAKA_UTC_OFFSET}`,
@@ -525,7 +540,7 @@ export class DirectoryService {
       return;
     }
 
-    const { start: dayStart, end: dayEnd } = getDhakaDayRange(new Date());
+    const { start: dayStart, end: dayEnd } = getDhakaDayRange(targetDate);
     const occupied = await tx.timeSlot.findMany({
       where: {
         doctorId,

@@ -45,8 +45,8 @@ let DirectoryController = class DirectoryController {
     getMyDoctor(req) {
         return this.directoryService.getMyDoctor(req.user.id);
     }
-    getDoctorSlots(doctorId) {
-        return this.directoryService.getSlots(doctorId);
+    getDoctorSlots(doctorId, date) {
+        return this.directoryService.getSlots(doctorId, date);
     }
     getSlots(doctorId) {
         return this.directoryService.getSlots(doctorId);
@@ -113,9 +113,11 @@ __decorate([
 ], DirectoryController.prototype, "getMyDoctor", null);
 __decorate([
     (0, common_1.Get)('doctors/:id/slots'),
+    (0, swagger_1.ApiQuery)({ name: 'date', required: false, example: '2026-12-30' }),
     __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, common_1.Query)('date')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [String, String]),
     __metadata("design:returntype", void 0)
 ], DirectoryController.prototype, "getDoctorSlots", null);
 __decorate([

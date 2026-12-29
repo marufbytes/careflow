@@ -44,8 +44,8 @@ let AppointmentsService = AppointmentsService_1 = class AppointmentsService {
                 if (!slot) {
                     throw new common_1.NotFoundException('Time slot not found.');
                 }
-                if (!slot.isAvailable || slot.appointment) {
-                    throw new common_1.ConflictException('This time slot is already booked.');
+                if (!slot.isAvailable || slot.isCancelled || slot.appointment) {
+                    throw new common_1.ConflictException('This time slot is unavailable.');
                 }
                 const { start, end } = (0, dhaka_day_1.getDhakaDayRange)(slot.startTime);
                 const existingCount = await tx.appointment.count({
@@ -92,7 +92,7 @@ let AppointmentsService = AppointmentsService_1 = class AppointmentsService {
         catch (error) {
             const code = error?.code;
             if (code === 'P2002') {
-                throw new common_1.ConflictException('This time slot is already booked.');
+                throw new common_1.ConflictException('This time slot is unavailable.');
             }
             if (code === 'P2003') {
                 throw new common_1.UnauthorizedException('Your account session is no longer valid. Please sign in again.');
@@ -120,6 +120,9 @@ let AppointmentsService = AppointmentsService_1 = class AppointmentsService {
             });
             if (!newTimeSlot) {
                 throw new common_1.NotFoundException('Time slot not found.');
+            }
+            if (newTimeSlot.doctorId !== appointment.slot.doctorId) {
+                throw new common_1.ConflictException('Choose a time slot for the same doctor.');
             }
             if (!newTimeSlot.isAvailable) {
                 throw new common_1.ConflictException('This time slot is already booked.');
@@ -282,6 +285,14 @@ let AppointmentsService = AppointmentsService_1 = class AppointmentsService {
                     })),
                 });
             }
+            await tx.timeSlot.updateMany({
+                where: {
+                    doctorId: doctor.id,
+                    startTime: { gte: start, lt: end },
+                    isAvailable: true,
+                },
+                data: { isCancelled: true, isAvailable: false },
+            });
             await tx.auditLog.create({
                 data: {
                     actorId: user.id,

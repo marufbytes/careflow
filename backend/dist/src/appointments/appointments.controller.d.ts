@@ -40,6 +40,7 @@ export declare class AppointmentsController {
             isAvailable: boolean;
             startTime: Date;
             endTime: Date;
+            isCancelled: boolean;
             doctorId: string;
         };
         patient: {
@@ -90,6 +91,7 @@ export declare class AppointmentsController {
             isAvailable: boolean;
             startTime: Date;
             endTime: Date;
+            isCancelled: boolean;
             doctorId: string;
         };
         patient: {
@@ -140,6 +142,7 @@ export declare class AppointmentsController {
             isAvailable: boolean;
             startTime: Date;
             endTime: Date;
+            isCancelled: boolean;
             doctorId: string;
         };
         patient: {
@@ -190,6 +193,7 @@ export declare class AppointmentsController {
             isAvailable: boolean;
             startTime: Date;
             endTime: Date;
+            isCancelled: boolean;
             doctorId: string;
         };
         patient: {
@@ -240,6 +244,7 @@ export declare class AppointmentsController {
             isAvailable: boolean;
             startTime: Date;
             endTime: Date;
+            isCancelled: boolean;
             doctorId: string;
         };
         patient: {

@@ -76,6 +76,7 @@ model TimeSlot {
   startTime   DateTime
   endTime     DateTime
   isAvailable Boolean      @default(true)
+  isCancelled Boolean      @default(false)
 
   doctor      Doctor       @relation(fields: [doctorId], references: [id])
   branch      Branch       @relation(fields: [branchId], references: [id])

@@ -17,8 +17,7 @@ type Doctor = {
   scheduleEndTime?: string | null;
   user: { fullName: string };
 };
-type Slot = { id: string; doctorId: string; startTime: string; endTime: string; isAvailable: boolean; isBooked?: boolean };
-type RescheduleSlot = Slot & { branchId: string };
+type Slot = { id: string; doctorId: string; startTime: string; endTime: string; isAvailable: boolean; isBooked?: boolean; isCancelled?: boolean };
 type Queue = { nowServing: number | null };
 
 export default function PatientPage() {
@@ -28,8 +27,8 @@ export default function PatientPage() {
   const [branchId, setBranchId] = useState(''); const [doctorId, setDoctorId] = useState(''); const [selectedSlot, setSelectedSlot] = useState(''); const [nowServing, setNowServing] = useState<Record<string, number | null>>({});
   const [message, setMessage] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const [reschedulingAppointment, setReschedulingAppointment] = useState<Appointment | null>(null);
-  const [rescheduleSlots, setRescheduleSlots] = useState<RescheduleSlot[]>([]);
-  const [rescheduleDoctors, setRescheduleDoctors] = useState<Doctor[]>([]);
+  const [rescheduleSlots, setRescheduleSlots] = useState<Slot[]>([]);
+  const [rescheduleDate, setRescheduleDate] = useState('');
   const [selectedRescheduleSlot, setSelectedRescheduleSlot] = useState('');
   const [rescheduleError, setRescheduleError] = useState('');
 
@@ -90,13 +89,19 @@ export default function PatientPage() {
     setReschedulingAppointment(appointment);
     setSelectedRescheduleSlot('');
     setRescheduleError('');
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date());
+    const [year, month, day] = today.split('-').map(Number);
+    const tomorrow = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+    setRescheduleDate(new Date(`${tomorrow}T00:00:00+06:00`).toLocaleDateString('en-GB', {
+      timeZone: 'Asia/Dhaka', day: '2-digit', month: 'short', year: 'numeric',
+    }));
     try {
-      const [availableSlots, availableDoctors] = await Promise.all([
-        api<RescheduleSlot[]>('/slots'),
-        api<Doctor[]>('/doctors'),
-      ]);
-      setRescheduleSlots(availableSlots.filter(slot => slot.isAvailable));
-      setRescheduleDoctors(availableDoctors);
+      const doctorSlots = await api<Slot[]>(
+        `/doctors/${encodeURIComponent(appointment.slot.doctorId)}/slots?date=${tomorrow}`,
+      );
+      setRescheduleSlots(doctorSlots);
     } catch (e) {
       setRescheduleError(e instanceof Error ? e.message : 'Could not load available times.');
     }
@@ -161,17 +166,18 @@ export default function PatientPage() {
           {slots.map(s => {
             const isSelected = selectedSlot === s.id;
             const isBooked = s.isBooked ?? !s.isAvailable;
-            if (isBooked) {
+            const isUnavailable = isBooked || s.isCancelled;
+            if (isUnavailable) {
               return (
                 <button
                   key={s.id}
                   type="button"
-                  disabled={isBooked}
-                  aria-label={`${formatDateTime(s.startTime)} — Booked`}
+                  disabled={isBooked || s.isCancelled}
+                  aria-label={`${formatDateTime(s.startTime)} — ${s.isCancelled ? 'Unavailable' : 'Booked'}`}
                   className="cursor-not-allowed rounded-xl border border-rose-200/70 bg-rose-50/50 px-3 py-3 text-sm text-rose-500 opacity-60 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300"
                 >
                   <span className="block">{formatDateTime(s.startTime)}</span>
-                  <span className="mt-1 block text-[10px] font-bold uppercase tracking-wide">Booked</span>
+                  <span className="mt-1 block text-[10px] font-bold uppercase tracking-wide">{s.isCancelled ? 'Unavailable' : 'Booked'}</span>
                 </button>
               );
             }
@@ -191,7 +197,7 @@ export default function PatientPage() {
             );
           })}
         </div>
-        {slots.filter(s => !(s.isBooked ?? !s.isAvailable)).length === 0 && <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">No available times for this doctor.</p>}
+        {slots.filter(s => (s.isBooked ?? !s.isAvailable) || s.isCancelled).length === slots.length && <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">No available times for this doctor.</p>}
         <button
           disabled={!selectedSlot || busy}
           onClick={() => void book()}
@@ -231,21 +237,22 @@ export default function PatientPage() {
       <section className="w-full max-w-2xl overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
         <div className="flex items-start justify-between border-b border-indigo-100 bg-indigo-50/70 px-5 py-4 dark:border-slate-800 dark:bg-slate-800/60">
           <div>
-            <h2 id="reschedule-title" className="text-lg font-semibold text-slate-900 dark:text-white">Choose a new appointment time</h2>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Select any available doctor and time across CareFlow branches.</p>
+            <h2 id="reschedule-title" className="text-lg font-semibold text-slate-900 dark:text-white">Reschedule Appointment</h2>
+            <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-200">{reschedulingAppointment.slot.doctor?.user?.fullName ?? 'Doctor'} · {reschedulingAppointment.slot.doctor?.specialization ?? ''}</p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{reschedulingAppointment.slot.branch?.name ?? 'CareFlow branch'}{reschedulingAppointment.slot.doctor?.roomNumber ? ` · ${reschedulingAppointment.slot.doctor.roomNumber}` : ''} · {rescheduleDate}</p>
           </div>
           <button type="button" onClick={() => setReschedulingAppointment(null)} className="rounded-lg px-2 py-1 text-sm font-medium text-slate-500 hover:bg-white dark:hover:bg-slate-700">Close</button>
         </div>
         <div className="max-h-[60vh] overflow-y-auto p-5">
-          {rescheduleSlots.length ? <div className="grid gap-2 sm:grid-cols-2">{rescheduleSlots.map(slot => {
-            const doctor = rescheduleDoctors.find(item => item.id === slot.doctorId);
-            const branch = branches.find(item => item.id === slot.branchId);
+          {rescheduleSlots.length ? <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{rescheduleSlots.map(slot => {
             const selected = selectedRescheduleSlot === slot.id;
-            return <button key={slot.id} type="button" onClick={() => setSelectedRescheduleSlot(slot.id)} className={`rounded-xl border p-3 text-left transition ${selected ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-200 dark:bg-indigo-950/40' : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-indigo-50/50 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-800/80'}`}>
-              <span className="block text-sm font-semibold text-slate-800 dark:text-white">{doctor?.user.fullName ?? 'Doctor'}</span>
-              <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{branch?.name ?? 'CareFlow branch'} · {formatDateTime(slot.startTime)}</span>
+            const booked = slot.isBooked ?? !slot.isAvailable;
+            const unavailable = booked || slot.isCancelled;
+            return <button key={slot.id} type="button" disabled={booked || slot.isCancelled} onClick={() => setSelectedRescheduleSlot(slot.id)} className={`rounded-xl border p-3 text-left text-sm transition ${unavailable ? 'cursor-not-allowed border-rose-200 bg-rose-50 text-rose-500 opacity-60 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300' : selected ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-200 dark:bg-indigo-950/40' : 'border-emerald-200 bg-emerald-50/70 text-slate-700 hover:border-indigo-300 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-slate-200'}`}>
+              <span className="block font-semibold">{formatDateTime(slot.startTime)}</span>
+              {unavailable && <span className="mt-1 block text-[10px] font-bold uppercase tracking-wide">{slot.isCancelled ? 'Unavailable' : 'Booked'}</span>}
             </button>;
-          })}</div> : <p className="rounded-xl bg-slate-50 px-4 py-8 text-center text-sm text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">No available times today. Please check again later.</p>}
+          })}</div> : <p className="rounded-xl bg-slate-50 px-4 py-8 text-center text-sm text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">No slots are available for this doctor tomorrow.</p>}
           {rescheduleError && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">{rescheduleError}</p>}
           <div className="mt-4 flex justify-end gap-2">
             <button type="button" onClick={() => setReschedulingAppointment(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">Cancel</button>

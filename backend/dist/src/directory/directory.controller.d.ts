@@ -99,12 +99,13 @@ export declare class DirectoryController {
         userId: string;
         branchId: string | null;
     }) | null, null, import("@prisma/client/runtime/library").DefaultArgs, import("@prisma/client").Prisma.PrismaClientOptions>;
-    getDoctorSlots(doctorId: string): Promise<{
+    getDoctorSlots(doctorId: string, date?: string): Promise<{
         id: string;
         branchId: string;
         isAvailable: boolean;
         startTime: Date;
         endTime: Date;
+        isCancelled: boolean;
         doctorId: string;
     }[]>;
     getSlots(doctorId?: string): Promise<{
@@ -113,6 +114,7 @@ export declare class DirectoryController {
         isAvailable: boolean;
         startTime: Date;
         endTime: Date;
+        isCancelled: boolean;
         doctorId: string;
     }[]>;
     createDoctor(dto: CreateDoctorDto, req: {

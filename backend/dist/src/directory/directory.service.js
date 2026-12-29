@@ -102,8 +102,21 @@ let DirectoryService = class DirectoryService {
             include: { branch: true },
         });
     }
-    async getSlots(doctorId) {
-        const { start, end } = (0, dhaka_day_1.getDhakaDayRange)(new Date());
+    async getSlots(doctorId, date) {
+        let targetDate = new Date();
+        if (date) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+                throw new common_1.BadRequestException('date must use YYYY-MM-DD format.');
+            }
+            targetDate = new Date(`${date}T00:00:00${DHAKA_UTC_OFFSET}`);
+            const parsedDay = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Dhaka',
+            }).format(targetDate);
+            if (Number.isNaN(targetDate.getTime()) || parsedDay !== date) {
+                throw new common_1.BadRequestException('date must be a valid calendar date.');
+            }
+        }
+        const { start, end } = (0, dhaka_day_1.getDhakaDayRange)(targetDate);
         if (!doctorId) {
             return this.prisma.timeSlot.findMany({
                 where: { startTime: { gte: start, lt: end } },
@@ -125,7 +138,7 @@ let DirectoryService = class DirectoryService {
             doctor.branchId &&
             doctor.scheduleStartTime &&
             doctor.scheduleEndTime) {
-            await this.createTodaySlots(this.prisma, doctor.id, doctor.branchId, doctor.slotDurationMinutes, doctor.scheduleStartTime, doctor.scheduleEndTime);
+            await this.createTodaySlots(this.prisma, doctor.id, doctor.branchId, doctor.slotDurationMinutes, doctor.scheduleStartTime, doctor.scheduleEndTime, targetDate);
             return this.prisma.timeSlot.findMany({
                 where: { doctorId, startTime: { gte: start, lt: end } },
                 orderBy: { startTime: 'asc' },
@@ -420,13 +433,13 @@ let DirectoryService = class DirectoryService {
             return updated;
         }, TX_OPTIONS);
     }
-    async createTodaySlots(tx, doctorId, branchId, durationMinutes, scheduleStartTime, scheduleEndTime) {
+    async createTodaySlots(tx, doctorId, branchId, durationMinutes, scheduleStartTime, scheduleEndTime, targetDate = new Date()) {
         const today = new Intl.DateTimeFormat('en-CA', {
             timeZone: 'Asia/Dhaka',
             year: 'numeric',
             month: '2-digit',
             day: '2-digit',
-        }).format(new Date());
+        }).format(targetDate);
         const windowStart = new Date(`${today}T${scheduleStartTime}:00${DHAKA_UTC_OFFSET}`).getTime();
         const windowEnd = new Date(`${today}T${scheduleEndTime}:00${DHAKA_UTC_OFFSET}`).getTime();
         const durationMs = durationMinutes * 60 * 1000;
@@ -435,7 +448,7 @@ let DirectoryService = class DirectoryService {
             windowStart >= windowEnd) {
             return;
         }
-        const { start: dayStart, end: dayEnd } = (0, dhaka_day_1.getDhakaDayRange)(new Date());
+        const { start: dayStart, end: dayEnd } = (0, dhaka_day_1.getDhakaDayRange)(targetDate);
         const occupied = await tx.timeSlot.findMany({
             where: {
                 doctorId,

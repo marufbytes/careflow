@@ -70,8 +70,8 @@ export class AppointmentsService {
           if (!slot) {
             throw new NotFoundException('Time slot not found.');
           }
-          if (!slot.isAvailable || slot.appointment) {
-            throw new ConflictException('This time slot is already booked.');
+          if (!slot.isAvailable || slot.isCancelled || slot.appointment) {
+            throw new ConflictException('This time slot is unavailable.');
           }
 
           // 2. Queue number = appointments this doctor already has that day + 1
@@ -130,7 +130,7 @@ export class AppointmentsService {
     } catch (error) {
       const code = (error as { code?: string })?.code;
       if (code === 'P2002') {
-        throw new ConflictException('This time slot is already booked.');
+        throw new ConflictException('This time slot is unavailable.');
       }
       if (code === 'P2003') {
         throw new UnauthorizedException(
@@ -166,6 +166,9 @@ export class AppointmentsService {
       });
       if (!newTimeSlot) {
         throw new NotFoundException('Time slot not found.');
+      }
+      if (newTimeSlot.doctorId !== appointment.slot.doctorId) {
+        throw new ConflictException('Choose a time slot for the same doctor.');
       }
       if (!newTimeSlot.isAvailable) {
         throw new ConflictException('This time slot is already booked.');
@@ -368,6 +371,15 @@ export class AppointmentsService {
           })),
         });
       }
+
+      await tx.timeSlot.updateMany({
+        where: {
+          doctorId: doctor.id,
+          startTime: { gte: start, lt: end },
+          isAvailable: true,
+        },
+        data: { isCancelled: true, isAvailable: false },
+      });
 
       // 4. Audit log
       await tx.auditLog.create({

@@ -44,6 +44,10 @@ describe('DirectoryService doctor approvals & room clash detection', () => {
         }),
         findMany: jest.fn().mockResolvedValue([]),
       },
+      timeSlot: {
+        findMany: jest.fn().mockResolvedValue([]),
+        createMany: jest.fn(),
+      },
       $transaction: jest.fn((callback) => callback(tx)),
     };
     service = new DirectoryService(prisma as PrismaService);
@@ -111,5 +115,51 @@ describe('DirectoryService doctor approvals & room clash detection', () => {
     await expect(
       service.checkRoomClash('branch-1', 'Room 101', '14:00', '10:00'),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('generates a doctor schedule for the requested date when no slots exist', async () => {
+    const generated = [{ id: 'slot-tomorrow', doctorId: 'doctor-1' }];
+    prisma.doctor.findUnique.mockResolvedValue({
+      id: 'doctor-1',
+      branchId: 'branch-1',
+      slotDurationMinutes: 30,
+      scheduleStartTime: '10:00',
+      scheduleEndTime: '11:00',
+      approvalStatus: DoctorApprovalStatus.APPROVED,
+    });
+    prisma.timeSlot.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(generated);
+
+    await expect(service.getSlots('doctor-1', '2026-12-30')).resolves.toEqual(generated);
+
+    expect(prisma.timeSlot.createMany).toHaveBeenCalledWith({
+      data: expect.arrayContaining([
+        expect.objectContaining({
+          doctorId: 'doctor-1',
+          branchId: 'branch-1',
+          isAvailable: true,
+        }),
+      ]),
+      skipDuplicates: true,
+    });
+    const [query] = prisma.timeSlot.findMany.mock.calls[0];
+    expect(query.where.startTime.gte.toISOString()).toBe('2026-12-29T18:00:00.000Z');
+  });
+
+  it('keeps cancelled slots in the existing date results without regenerating slots', async () => {
+    const cancelledSlot = {
+      id: 'cancelled-slot',
+      doctorId: 'doctor-1',
+      isAvailable: false,
+      isCancelled: true,
+    };
+    prisma.timeSlot.findMany.mockResolvedValueOnce([cancelledSlot]);
+
+    await expect(service.getSlots('doctor-1')).resolves.toEqual([cancelledSlot]);
+
+    expect(prisma.doctor.findUnique).not.toHaveBeenCalled();
+    expect(prisma.timeSlot.createMany).not.toHaveBeenCalled();
   });
 });

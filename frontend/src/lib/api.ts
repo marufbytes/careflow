@@ -70,7 +70,7 @@ export type User = {
   doctor?: DoctorProfile | null;
   doctorProfile?: DoctorProfile | null;
 };
-export type Slot = { id: string; doctorId: string; branchId: string; startTime: string; endTime: string; isAvailable: boolean };
+export type Slot = { id: string; doctorId: string; branchId: string; startTime: string; endTime: string; isAvailable: boolean; isCancelled?: boolean };
 export type Appointment = {
   id: string;
   status: string;
@@ -81,7 +81,11 @@ export type Appointment = {
     startTime: string;
     endTime: string;
     doctorId: string;
-    branch?: { name: string };
-    doctor?: { user?: { fullName: string }; specialization?: string };
+    branch?: { id?: string; name: string };
+    doctor?: {
+      roomNumber?: string | null;
+      user?: { fullName: string };
+      specialization?: string;
+    };
   };
 };

@@ -67,8 +67,12 @@ export class DirectoryController {
   }
 
   @Get('doctors/:id/slots')
-  getDoctorSlots(@Param('id') doctorId: string) {
-    return this.directoryService.getSlots(doctorId);
+  @ApiQuery({ name: 'date', required: false, example: '2026-12-30' })
+  getDoctorSlots(
+    @Param('id') doctorId: string,
+    @Query('date') date?: string,
+  ) {
+    return this.directoryService.getSlots(doctorId, date);
   }
 
   @Get('slots')

@@ -89,12 +89,13 @@ export declare class DirectoryService {
         userId: string;
         branchId: string | null;
     }) | null, null, import("@prisma/client/runtime/library").DefaultArgs, Prisma.PrismaClientOptions>;
-    getSlots(doctorId?: string): Promise<{
+    getSlots(doctorId?: string, date?: string): Promise<{
         id: string;
         branchId: string;
         isAvailable: boolean;
         startTime: Date;
         endTime: Date;
+        isCancelled: boolean;
         doctorId: string;
     }[]>;
     checkRoomClash(branchId: string, roomNumber: string, startTime: string, endTime: string, excludeDoctorId?: string): Promise<void>;

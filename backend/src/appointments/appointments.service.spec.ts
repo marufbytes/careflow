@@ -39,7 +39,7 @@ describe('AppointmentsService', () => {
 
     await expect(
       service.book('patient-1', { slotId: 'slot-1' } as any),
-    ).rejects.toThrow(new ConflictException('This time slot is already booked.'));
+    ).rejects.toThrow(new ConflictException('This time slot is unavailable.'));
 
     const uniqueError = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
       code: 'P2002',
@@ -49,7 +49,19 @@ describe('AppointmentsService', () => {
 
     await expect(
       service.book('patient-1', { slotId: 'slot-1' } as any),
-    ).rejects.toThrow(new ConflictException('This time slot is already booked.'));
+    ).rejects.toThrow(new ConflictException('This time slot is unavailable.'));
+  });
+
+  it('does not book a cancelled slot even if it is otherwise available', async () => {
+    prisma.timeSlot.findUnique.mockResolvedValue({
+      isAvailable: true,
+      isCancelled: true,
+      appointment: null,
+    });
+
+    await expect(
+      service.book('patient-1', { slotId: 'slot-1' } as any),
+    ).rejects.toThrow(new ConflictException('This time slot is unavailable.'));
   });
 
   it('reschedules a patient appointment into an available slot and audits the change', async () => {
@@ -60,6 +72,7 @@ describe('AppointmentsService', () => {
       slotId: 'slot-1',
       status: AppointmentStatus.RESCHEDULE_REQUIRED,
       queueNumber: 2,
+      slot: { doctorId: 'doctor-2' },
     });
     prisma.timeSlot.findUnique.mockResolvedValue({ ...nextSlot, isAvailable: true });
     prisma.timeSlot.updateMany.mockResolvedValue({ count: 1 });
@@ -91,8 +104,9 @@ describe('AppointmentsService', () => {
       id: 'appointment-1',
       patientId: 'patient-1',
       status: AppointmentStatus.RESCHEDULE_REQUIRED,
+      slot: { doctorId: 'doctor-1' },
     });
-    prisma.timeSlot.findUnique.mockResolvedValue({ id: 'slot-2', isAvailable: false });
+    prisma.timeSlot.findUnique.mockResolvedValue({ id: 'slot-2', doctorId: 'doctor-1', isAvailable: false });
 
     await expect(
       service.reschedule('appointment-1', 'patient-1', { newTimeSlotId: 'slot-2' }),
@@ -251,6 +265,12 @@ describe('AppointmentsService', () => {
         data: expect.objectContaining({
           status: AppointmentStatus.RESCHEDULE_REQUIRED,
         }),
+      }),
+    );
+    expect(prisma.timeSlot.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ doctorId: 'doctor-1', isAvailable: true }),
+        data: { isCancelled: true, isAvailable: false },
       }),
     );
     expect(prisma.notification.createMany).toHaveBeenCalledWith({
