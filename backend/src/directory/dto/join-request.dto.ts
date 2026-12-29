@@ -1,9 +1,29 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
 
 export class JoinRequestDto {
   @ApiProperty()
   @IsString()
   @IsNotEmpty()
   branchId: string;
+
+  @ApiPropertyOptional({ example: 'Cardiology' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  specialization?: string;
+
+  @ApiPropertyOptional({ example: '10:00', description: '24h start time (HH:mm)' })
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'scheduleStartTime must be in 24h HH:mm format',
+  })
+  scheduleStartTime?: string;
+
+  @ApiPropertyOptional({ example: '14:00', description: '24h end time (HH:mm)' })
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'scheduleEndTime must be in 24h HH:mm format',
+  })
+  scheduleEndTime?: string;
 }

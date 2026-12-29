@@ -89,7 +89,7 @@ export default function LoginPage() {
         </button>
       ))}</div>
       <div className="mt-3 rounded-xl border border-indigo-100/70 bg-indigo-50/50 px-3 py-2.5 text-[11px] leading-5 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300"><span className="font-semibold text-indigo-800 dark:text-indigo-300">Demo credentials</span><br />Patient: patient1@careflow.com · Password123!<br />Doctor: dr.rahman@careflow.com · Password123!<br />Owner: owner@careflow.com · Password123!</div>
-      <p className="mt-5 text-center text-sm text-slate-500 dark:text-slate-400">New to CareFlow? <Link className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400" href="/register">Create a patient account</Link></p>
+      <p className="mt-5 text-center text-sm text-slate-500 dark:text-slate-400">New to CareFlow? <Link className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400" href="/register">Create an account</Link></p>
     </div>
   </div></AuthLayout>;
 }

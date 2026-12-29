@@ -18,6 +18,9 @@ class CreateDoctorDto {
     password;
     specialization;
     branchId;
+    roomNumber;
+    scheduleStartTime;
+    scheduleEndTime;
 }
 exports.CreateDoctorDto = CreateDoctorDto;
 __decorate([
@@ -49,4 +52,24 @@ __decorate([
     (0, class_validator_1.IsNotEmpty)(),
     __metadata("design:type", String)
 ], CreateDoctorDto.prototype, "branchId", void 0);
+__decorate([
+    (0, swagger_1.ApiProperty)({ example: 'Room 101' }),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsNotEmpty)(),
+    __metadata("design:type", String)
+], CreateDoctorDto.prototype, "roomNumber", void 0);
+__decorate([
+    (0, swagger_1.ApiProperty)({ example: '10:00', description: '24h start time (HH:mm)' }),
+    (0, class_validator_1.Matches)(/^([01]\d|2[0-3]):[0-5]\d$/, {
+        message: 'scheduleStartTime must be in 24h HH:mm format',
+    }),
+    __metadata("design:type", String)
+], CreateDoctorDto.prototype, "scheduleStartTime", void 0);
+__decorate([
+    (0, swagger_1.ApiProperty)({ example: '14:00', description: '24h end time (HH:mm)' }),
+    (0, class_validator_1.Matches)(/^([01]\d|2[0-3]):[0-5]\d$/, {
+        message: 'scheduleEndTime must be in 24h HH:mm format',
+    }),
+    __metadata("design:type", String)
+], CreateDoctorDto.prototype, "scheduleEndTime", void 0);
 //# sourceMappingURL=create-doctor.dto.js.map

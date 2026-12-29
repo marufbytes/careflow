@@ -40,7 +40,11 @@ export class DirectoryController {
     return this.directoryService.createBranch(dto, req.user.id);
   }
 
+  // All approved doctors with branch, room, and working hours.
+  // Any logged-in user (PATIENT, DOCTOR, OWNER) can view the schedule directory.
   @Get('doctors')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
   @ApiQuery({ name: 'branchId', required: false })
   getDoctors(@Query('branchId') branchId?: string) {
     return this.directoryService.getDoctors(branchId);

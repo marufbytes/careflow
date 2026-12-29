@@ -30,12 +30,21 @@ export class AuthService {
     }
 
     const role = dto.role ?? Role.PATIENT;
-    if (role === Role.DOCTOR && dto.requestedBranchId) {
-      const branch = await this.prisma.branch.findUnique({
-        where: { id: dto.requestedBranchId },
-      });
-      if (!branch) {
-        throw new NotFoundException('Requested branch not found');
+    if (role === Role.DOCTOR) {
+      if (
+        dto.scheduleStartTime &&
+        dto.scheduleEndTime &&
+        dto.scheduleStartTime >= dto.scheduleEndTime
+      ) {
+        throw new BadRequestException('End time must be after start time.');
+      }
+      if (dto.requestedBranchId) {
+        const branch = await this.prisma.branch.findUnique({
+          where: { id: dto.requestedBranchId },
+        });
+        if (!branch) {
+          throw new NotFoundException('Requested branch not found');
+        }
       }
     }
 
@@ -55,7 +64,9 @@ export class AuthService {
           data: {
             userId: createdUser.id,
             branchId: dto.requestedBranchId ?? null,
-            specialization: dto.specialization!,
+            specialization: dto.specialization?.trim() ?? '',
+            scheduleStartTime: dto.scheduleStartTime ?? null,
+            scheduleEndTime: dto.scheduleEndTime ?? null,
             approvalStatus: DoctorApprovalStatus.PENDING,
           },
         });

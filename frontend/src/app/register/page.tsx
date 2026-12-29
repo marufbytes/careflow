@@ -2,32 +2,41 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { HeartPulse, Stethoscope } from 'lucide-react';
 import { AuthLayout } from '@/components/auth-layout';
 import { api, type User } from '@/lib/api';
 
-type Branch = { id: string; name: string };
+const inputClass =
+  'mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-3 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40';
 
 export default function RegisterPage() {
   const router = useRouter();
   const [role, setRole] = useState<'PATIENT' | 'DOCTOR'>('PATIENT');
-  const [fullName, setFullName] = useState(''); const [age, setAge] = useState(''); const [specialization, setSpecialization] = useState('');
-  const [branchId, setBranchId] = useState(''); const [branches, setBranches] = useState<Branch[]>([]);
-  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
-
-  useEffect(() => { void api<Branch[]>('/branches').then(setBranches).catch(() => setBranches([])); }, []);
+  const [fullName, setFullName] = useState('');
+  const [age, setAge] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
-    event.preventDefault(); setError(''); setBusy(true);
+    event.preventDefault();
+    setError('');
+    setBusy(true);
+    // Doctors only need name, email, and password here.
+    // Branch, specialization, and hours are sent later from the /doctor join request.
     const body = role === 'PATIENT'
       ? { role, fullName, age: Number(age), email, password }
-      : { role, fullName, email, password, specialization, requestedBranchId: branchId };
+      : { role, fullName, email, password };
     try {
       await api<{ accessToken: string; user: User }>('/auth/register', { method: 'POST', body: JSON.stringify(body) });
       router.push('/login?registered=true');
-    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to register'); }
-    finally { setBusy(false); }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to register');
+    } finally {
+      setBusy(false);
+    }
   }
 
   return <AuthLayout><div className="w-full max-w-md">
@@ -65,10 +74,17 @@ export default function RegisterPage() {
         </button>
       </div>
       <form onSubmit={submit} className="mt-5 space-y-4">
-        <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Full name<input required value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your name" className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-3 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40" /></label>
-        {role === 'PATIENT' ? <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Age<input required type="number" min={1} max={120} value={age} onChange={e => setAge(e.target.value)} placeholder="Age" className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-3 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40" /></label> : <><label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Specialization<input required value={specialization} onChange={e => setSpecialization(e.target.value)} placeholder="e.g. Cardiology" className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-3 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40" /></label><label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Branch to request<select required value={branchId} onChange={e => setBranchId(e.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40"><option value="">Choose a branch</option>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label><p className="-mt-2 text-xs text-slate-500 dark:text-slate-400">Your account will be ready after the owner reviews your request.</p></>}
-        <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Email<input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-3 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40" /></label>
-        <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Password<input required minLength={6} type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 6 characters" className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-3 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40" /></label>
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Full name<input required value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your name" className={inputClass} /></label>
+        {role === 'PATIENT' && (
+          <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Age<input required type="number" min={1} max={120} value={age} onChange={e => setAge(e.target.value)} placeholder="Age" className={inputClass} /></label>
+        )}
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Email<input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" className={inputClass} /></label>
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">Password<input required minLength={6} type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 6 characters" className={inputClass} /></label>
+        {role === 'DOCTOR' && (
+          <p className="rounded-xl border border-teal-100 bg-teal-50/60 px-3.5 py-2.5 text-xs text-teal-800 dark:border-teal-900/50 dark:bg-teal-950/30 dark:text-teal-300">
+            After signing in, open your Doctor dashboard to request a branch with your specialization and working hours.
+          </p>
+        )}
         {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">{error}</p>}
         <button disabled={busy} className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 py-3 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:from-indigo-700 hover:to-blue-700 active:scale-[0.98] disabled:opacity-60">{busy ? 'Creating account…' : role === 'PATIENT' ? 'Create patient account' : 'Create doctor account'}</button>
       </form>

@@ -37,7 +37,10 @@ export declare class AppointmentsService {
                 };
             } & {
                 id: string;
+                roomNumber: string | null;
                 specialization: string;
+                scheduleStartTime: string | null;
+                scheduleEndTime: string | null;
                 approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
                 slotDurationMinutes: number;
                 userId: string;
@@ -46,9 +49,9 @@ export declare class AppointmentsService {
         } & {
             id: string;
             branchId: string;
+            isAvailable: boolean;
             startTime: Date;
             endTime: Date;
-            isAvailable: boolean;
             doctorId: string;
         };
         patient: {
@@ -82,7 +85,10 @@ export declare class AppointmentsService {
                 };
             } & {
                 id: string;
+                roomNumber: string | null;
                 specialization: string;
+                scheduleStartTime: string | null;
+                scheduleEndTime: string | null;
                 approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
                 slotDurationMinutes: number;
                 userId: string;
@@ -91,9 +97,9 @@ export declare class AppointmentsService {
         } & {
             id: string;
             branchId: string;
+            isAvailable: boolean;
             startTime: Date;
             endTime: Date;
-            isAvailable: boolean;
             doctorId: string;
         };
         patient: {
@@ -130,7 +136,10 @@ export declare class AppointmentsService {
                 };
             } & {
                 id: string;
+                roomNumber: string | null;
                 specialization: string;
+                scheduleStartTime: string | null;
+                scheduleEndTime: string | null;
                 approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
                 slotDurationMinutes: number;
                 userId: string;
@@ -139,9 +148,9 @@ export declare class AppointmentsService {
         } & {
             id: string;
             branchId: string;
+            isAvailable: boolean;
             startTime: Date;
             endTime: Date;
-            isAvailable: boolean;
             doctorId: string;
         };
         patient: {
@@ -175,7 +184,10 @@ export declare class AppointmentsService {
                 };
             } & {
                 id: string;
+                roomNumber: string | null;
                 specialization: string;
+                scheduleStartTime: string | null;
+                scheduleEndTime: string | null;
                 approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
                 slotDurationMinutes: number;
                 userId: string;
@@ -184,9 +196,9 @@ export declare class AppointmentsService {
         } & {
             id: string;
             branchId: string;
+            isAvailable: boolean;
             startTime: Date;
             endTime: Date;
-            isAvailable: boolean;
             doctorId: string;
         };
         patient: {

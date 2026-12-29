@@ -19,10 +19,38 @@ type Audit = {
   actor?: { fullName: string; role: string };
 };
 type Branch = { id: string; name: string; address: string };
-type Doctor = { id: string; branchId: string | null; specialization: string; approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED'; user: { fullName: string; email: string }; branch: Branch | null };
-type DoctorForm = { fullName: string; email: string; password: string; specialization: string; branchId: string };
+type Doctor = {
+  id: string;
+  branchId: string | null;
+  specialization: string;
+  roomNumber?: string | null;
+  scheduleStartTime?: string | null;
+  scheduleEndTime?: string | null;
+  approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
+  user: { fullName: string; email: string };
+  branch: Branch | null;
+};
+type DoctorForm = {
+  fullName: string;
+  email: string;
+  password: string;
+  specialization: string;
+  branchId: string;
+  roomNumber: string;
+  scheduleStartTime: string;
+  scheduleEndTime: string;
+};
 type BranchForm = { name: string; address: string };
-const emptyForm: DoctorForm = { fullName: '', email: '', password: '', specialization: '', branchId: '' };
+const emptyForm: DoctorForm = {
+  fullName: '',
+  email: '',
+  password: '',
+  specialization: '',
+  branchId: '',
+  roomNumber: '',
+  scheduleStartTime: '09:00',
+  scheduleEndTime: '13:00',
+};
 const emptyBranch: BranchForm = { name: '', address: '' };
 const statusOrder = ['BOOKED', 'CHECKED_IN', 'IN_PROGRESS', 'COMPLETED', 'RESCHEDULE_REQUIRED'];
 const branchColors = ['#4f46e5', '#0d9488', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#f43f5e'];
@@ -64,6 +92,8 @@ export default function OwnerPage() {
   const [formError, setFormError] = useState('');
   const [formMessage, setFormMessage] = useState('');
   const [savingDoctor, setSavingDoctor] = useState(false);
+  const [roomInputs, setRoomInputs] = useState<Record<string, string>>({});
+  const [requestErrors, setRequestErrors] = useState<Record<string, string>>({});
 
   const loadAppointments = useCallback(async () => setAppointments(await api<Appointment[]>('/appointments')), []);
   const loadDirectory = useCallback(async () => {
@@ -105,7 +135,7 @@ export default function OwnerPage() {
     try {
       await api('/doctors', { method: 'POST', body: JSON.stringify(form) });
       setForm(emptyForm);
-      setFormMessage('Doctor added with four available slots for today.');
+      setFormMessage('Doctor added with room, schedule, and today’s slots.');
       setModal(null);
       await Promise.all([loadDirectory(), loadLogs()]);
     } catch (e) {
@@ -127,10 +157,32 @@ export default function OwnerPage() {
 
   async function reviewDoctor(doctorId: string, status: 'APPROVED' | 'REJECTED') {
     setError('');
+    setRequestErrors((prev) => ({ ...prev, [doctorId]: '' }));
+    const roomNumber = (roomInputs[doctorId] ?? '').trim();
+    if (status === 'APPROVED' && !roomNumber) {
+      setRequestErrors((prev) => ({
+        ...prev,
+        [doctorId]: 'Please enter a room number before approving.',
+      }));
+      return;
+    }
     try {
-      await api(`/doctors/${doctorId}/approval`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      await api(`/doctors/${doctorId}/approval`, {
+        method: 'PATCH',
+        body: JSON.stringify(
+          status === 'APPROVED' ? { status, roomNumber } : { status },
+        ),
+      });
+      setRoomInputs((prev) => {
+        const next = { ...prev };
+        delete next[doctorId];
+        return next;
+      });
       await Promise.all([loadDirectory(), loadLogs()]);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not update doctor request'); }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Could not update doctor request';
+      setRequestErrors((prev) => ({ ...prev, [doctorId]: msg }));
+    }
   }
 
   const branchChart = useMemo(() => branches.map((branch, index) => ({
@@ -177,7 +229,7 @@ export default function OwnerPage() {
         </div>
         <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 ring-1 ring-amber-300/60 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-400/30">{pendingDoctors.length} pending</span>
       </div>
-      {pendingDoctors.length ? <div className="grid gap-3 md:grid-cols-2">{pendingDoctors.map(doctor => <article key={doctor.id} className="rounded-xl border border-amber-200/70 bg-white/95 p-4 shadow-xs transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-900/80"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-slate-800 dark:text-white">{doctor.user.fullName}</p><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{doctor.specialization} · {doctor.user.email}</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Requested: {doctor.branch?.name ?? 'No branch selected'}</p></div><StatusPill status={doctor.approvalStatus} /></div><div className="mt-4 flex gap-2"><button onClick={() => void reviewDoctor(doctor.id, 'APPROVED')} className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98]"><Check size={14} />Approve</button><button onClick={() => void reviewDoctor(doctor.id, 'REJECTED')} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 active:scale-[0.98] dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-950/70"><X size={14} />Reject</button></div></article>)}</div> : <p className="rounded-xl border border-amber-100 bg-white/80 px-4 py-5 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">No requests waiting for review.</p>}
+      {pendingDoctors.length ? <div className="max-h-96 overflow-y-auto pr-1"><div className="grid gap-3 md:grid-cols-2">{pendingDoctors.map(doctor => <article key={doctor.id} className="rounded-xl border border-amber-200/70 bg-white/95 p-4 shadow-xs transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-900/80"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-slate-800 dark:text-white">{doctor.user.fullName}</p><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{doctor.specialization} · {doctor.user.email}</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Requested: <strong>{doctor.branch?.name ?? 'No branch selected'}</strong>{doctor.scheduleStartTime && doctor.scheduleEndTime ? ` · ${doctor.scheduleStartTime} - ${doctor.scheduleEndTime}` : ''}</p></div><StatusPill status={doctor.approvalStatus} /></div><div className="mt-3 flex flex-wrap items-center gap-2"><input type="text" placeholder="Room (e.g. Room 101)" value={roomInputs[doctor.id] ?? doctor.roomNumber ?? ''} onChange={e => setRoomInputs(prev => ({ ...prev, [doctor.id]: e.target.value }))} className="min-w-[140px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40" /><button onClick={() => void reviewDoctor(doctor.id, 'APPROVED')} className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98]"><Check size={14} />Approve</button><button onClick={() => void reviewDoctor(doctor.id, 'REJECTED')} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 active:scale-[0.98] dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-950/70"><X size={14} />Reject</button></div>{requestErrors[doctor.id] && <p role="alert" className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">{requestErrors[doctor.id]}</p>}</article>)}</div></div> : <p className="rounded-xl border border-amber-100 bg-white/80 px-4 py-5 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">No requests waiting for review.</p>}
     </section>
 
     <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -245,7 +297,7 @@ export default function OwnerPage() {
             </div>
             <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200/80 dark:bg-slate-800 dark:text-indigo-300 dark:ring-slate-700">{assigned.length} doctors</span>
           </div>
-          {assigned.length ? <ul className="mt-3 divide-y divide-slate-200/70 dark:divide-slate-700/60">{assigned.map(doctor => <li key={doctor.id} className="flex items-center justify-between gap-3 py-2"><div><p className="text-sm font-medium text-slate-700 dark:text-slate-200">{doctor.user.fullName}</p><p className="text-xs text-indigo-600/90 dark:text-indigo-400">{doctor.specialization}</p></div><span className="text-xs text-slate-400">{doctor.user.email}</span></li>)}</ul> : <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">No doctors assigned yet.</p>}
+          {assigned.length ? <ul className="mt-3 max-h-72 divide-y divide-slate-200/70 overflow-y-auto pr-1 dark:divide-slate-700/60">{assigned.map(doctor => <li key={doctor.id} className="flex items-center justify-between gap-3 py-2"><div><p className="text-sm font-medium text-slate-700 dark:text-slate-200">{doctor.user.fullName}</p><p className="text-xs text-indigo-600/90 dark:text-indigo-400">{doctor.specialization}{doctor.roomNumber ? ` · ${doctor.roomNumber}` : ''}{doctor.scheduleStartTime && doctor.scheduleEndTime ? ` · ${doctor.scheduleStartTime} - ${doctor.scheduleEndTime}` : ''}</p></div><span className="shrink-0 text-xs text-slate-400">{doctor.user.email}</span></li>)}</ul> : <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">No doctors assigned yet.</p>}
         </article>;
       })}</div> : <p className="rounded-xl bg-slate-50 px-4 py-8 text-center text-sm text-slate-500 dark:bg-slate-800/50 dark:text-slate-400">No branches found.</p>}
     </section>
@@ -255,9 +307,9 @@ export default function OwnerPage() {
         <h2 className="font-semibold tracking-tight text-slate-900 dark:text-white">Appointments across branches</h2>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Patient visits and check-in status</p>
       </div>
-      <div className="overflow-x-auto">
+      <div className="max-h-96 overflow-auto">
         <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="border-y border-indigo-100 bg-indigo-50/80 text-[11px] uppercase tracking-wider text-indigo-900/70 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
+          <thead className="sticky top-0 z-10 border-y border-indigo-100 bg-indigo-50/95 text-[11px] uppercase tracking-wider text-indigo-900/70 backdrop-blur-xs dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-300">
             <tr><th className="px-5 py-3">Patient</th><th className="px-5 py-3">Doctor / branch</th><th className="px-5 py-3">Time</th><th className="px-5 py-3">Queue</th><th className="px-5 py-3">Status</th><th className="px-5 py-3">Action</th></tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -282,9 +334,9 @@ export default function OwnerPage() {
         <h2 className="font-semibold tracking-tight text-slate-900 dark:text-white">Audit logs</h2>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Recent changes across CareFlow</p>
       </div>
-      <div className="overflow-x-auto">
+      <div className="max-h-96 overflow-auto">
         <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="border-y border-indigo-100 bg-indigo-50/80 text-[11px] uppercase tracking-wider text-indigo-900/70 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
+          <thead className="sticky top-0 z-10 border-y border-indigo-100 bg-indigo-50/95 text-[11px] uppercase tracking-wider text-indigo-900/70 backdrop-blur-xs dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-300">
             <tr><th className="px-5 py-3">Actor</th><th className="px-5 py-3">Action</th><th className="px-5 py-3">Entity</th><th className="px-5 py-3">Old status</th><th className="px-5 py-3">New status</th><th className="px-5 py-3">When</th></tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -327,7 +379,10 @@ export default function OwnerPage() {
               <label className="text-sm font-medium text-slate-700 dark:text-slate-200">Temporary password<input required minLength={6} type="password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40" /></label>
               <label className="text-sm font-medium text-slate-700 dark:text-slate-200">Specialization<input required value={form.specialization} onChange={e => setForm({ ...form, specialization: e.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40" /></label>
               <label className="text-sm font-medium text-slate-700 dark:text-slate-200">Branch<select required value={form.branchId} onChange={e => setForm({ ...form, branchId: e.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40"><option value="">Select a branch</option>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
-              <button disabled={savingDoctor || branches.length === 0} className="self-end rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:from-indigo-700 hover:to-blue-700 active:scale-[0.98] disabled:opacity-50">{savingDoctor ? 'Adding doctor…' : 'Create doctor'}</button>
+              <label className="text-sm font-medium text-slate-700 dark:text-slate-200">Room number<input required placeholder="e.g. Room 101" value={form.roomNumber} onChange={e => setForm({ ...form, roomNumber: e.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40" /></label>
+              <label className="text-sm font-medium text-slate-700 dark:text-slate-200">Start time<input required type="time" value={form.scheduleStartTime} onChange={e => setForm({ ...form, scheduleStartTime: e.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40" /></label>
+              <label className="text-sm font-medium text-slate-700 dark:text-slate-200">End time<input required type="time" value={form.scheduleEndTime} onChange={e => setForm({ ...form, scheduleEndTime: e.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-900/40" /></label>
+              <button disabled={savingDoctor || branches.length === 0} className="sm:col-span-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:from-indigo-700 hover:to-blue-700 active:scale-[0.98] disabled:opacity-50">{savingDoctor ? 'Adding doctor…' : 'Create doctor'}</button>
             </form>
           )}
           {formError && <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">{formError}</p>}

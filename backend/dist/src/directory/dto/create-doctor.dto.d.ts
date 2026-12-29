@@ -4,4 +4,7 @@ export declare class CreateDoctorDto {
     password: string;
     specialization: string;
     branchId: string;
+    roomNumber: string;
+    scheduleStartTime: string;
+    scheduleEndTime: string;
 }

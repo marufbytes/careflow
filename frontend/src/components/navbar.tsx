@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, LogOut, Moon, Pencil, Stethoscope, Sun, Trash2, User as UserIcon, X } from 'lucide-react';
+import { Bell, CalendarClock, LogOut, Moon, Pencil, Stethoscope, Sun, Trash2, User as UserIcon, X } from 'lucide-react';
 import { StatusPill } from '@/components/dashboard-ui';
 import { api, formatDate, formatDateTime, type Role, type User } from '@/lib/api';
 
@@ -175,6 +175,16 @@ export function Navbar() {
             </span>
           )}
           {role && (
+            <Link
+              href="/schedules"
+              title="Doctor Schedules"
+              className="inline-flex h-9 items-center gap-2 rounded-xl border border-indigo-100 bg-white/90 px-2.5 text-sm font-medium text-slate-600 shadow-xs transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-700 active:scale-[0.97] dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-teal-500/50 dark:hover:bg-teal-950/50 dark:hover:text-teal-300"
+            >
+              <CalendarClock size={16} />
+              <span className="hidden md:inline">Doctor Schedules</span>
+            </Link>
+          )}
+          {role && (
             <button
               type="button"
               onClick={openProfileModal}
@@ -301,6 +311,15 @@ export function Navbar() {
                     <>
                       <ProfileRow label="Specialization" value={doctorInfo?.specialization ?? '—'} />
                       <ProfileRow label="Assigned Branch" value={doctorInfo?.branch?.name ?? 'Unassigned'} />
+                      <ProfileRow label="Room Number" value={doctorInfo?.roomNumber ?? 'Not assigned'} />
+                      <ProfileRow
+                        label="Working Hours"
+                        value={
+                          doctorInfo?.scheduleStartTime && doctorInfo?.scheduleEndTime
+                            ? `${doctorInfo.scheduleStartTime} - ${doctorInfo.scheduleEndTime}`
+                            : 'Not set'
+                        }
+                      />
                       <div className="flex items-center justify-between gap-4 py-3">
                         <dt className="text-slate-500 dark:text-slate-400">Approval Status</dt>
                         <dd>{doctorInfo?.approvalStatus ? <StatusPill status={doctorInfo.approvalStatus} /> : '—'}</dd>

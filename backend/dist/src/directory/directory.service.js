@@ -49,14 +49,32 @@ const bcrypt = __importStar(require("bcryptjs"));
 const dhaka_day_1 = require("../appointments/dhaka-day");
 const prisma_service_1 = require("../prisma/prisma.service");
 const DEFAULT_SLOT_DURATION_MINUTES = 15;
-const SLOTS_TO_CREATE = 4;
+const DHAKA_UTC_OFFSET = '+06:00';
+const TX_OPTIONS = { maxWait: 10000, timeout: 15000 };
 let DirectoryService = class DirectoryService {
     prisma;
     constructor(prisma) {
         this.prisma = prisma;
     }
     getBranches() {
-        return this.prisma.branch.findMany({ orderBy: { name: 'asc' } });
+        return this.prisma.branch.findMany({
+            orderBy: { name: 'asc' },
+            include: {
+                doctors: {
+                    where: { approvalStatus: client_1.DoctorApprovalStatus.APPROVED },
+                    select: {
+                        id: true,
+                        specialization: true,
+                        roomNumber: true,
+                        scheduleStartTime: true,
+                        scheduleEndTime: true,
+                        slotDurationMinutes: true,
+                        user: { select: { fullName: true, email: true } },
+                    },
+                    orderBy: { user: { fullName: 'asc' } },
+                },
+            },
+        });
     }
     getDoctors(branchId) {
         return this.prisma.doctor.findMany({
@@ -90,6 +108,33 @@ let DirectoryService = class DirectoryService {
             orderBy: { startTime: 'asc' },
         });
     }
+    async checkRoomClash(branchId, roomNumber, startTime, endTime, excludeDoctorId) {
+        if (!startTime || !endTime || startTime >= endTime) {
+            throw new common_1.BadRequestException('End time must be after start time.');
+        }
+        const normalizedRoom = roomNumber.trim();
+        if (!normalizedRoom) {
+            throw new common_1.BadRequestException('Room number is required.');
+        }
+        const existingDoctors = await this.prisma.doctor.findMany({
+            where: {
+                branchId,
+                approvalStatus: client_1.DoctorApprovalStatus.APPROVED,
+                roomNumber: { equals: normalizedRoom, mode: 'insensitive' },
+                ...(excludeDoctorId ? { id: { not: excludeDoctorId } } : {}),
+            },
+            include: { user: { select: { fullName: true } } },
+        });
+        for (const existing of existingDoctors) {
+            if (!existing.scheduleStartTime || !existing.scheduleEndTime) {
+                continue;
+            }
+            if (startTime < existing.scheduleEndTime &&
+                endTime > existing.scheduleStartTime) {
+                throw new common_1.ConflictException(`Time clash! ${normalizedRoom} is already assigned to ${existing.user.fullName} (${existing.scheduleStartTime} - ${existing.scheduleEndTime}).`);
+            }
+        }
+    }
     async createBranch(dto, actorId) {
         return this.prisma.$transaction(async (tx) => {
             const branch = await tx.branch.create({ data: dto });
@@ -103,7 +148,7 @@ let DirectoryService = class DirectoryService {
                 },
             });
             return branch;
-        });
+        }, TX_OPTIONS);
     }
     async createDoctor(dto, actorId) {
         const existingUser = await this.prisma.user.findUnique({
@@ -118,6 +163,8 @@ let DirectoryService = class DirectoryService {
         if (!branch) {
             throw new common_1.NotFoundException('Branch not found');
         }
+        const roomNumber = dto.roomNumber.trim();
+        await this.checkRoomClash(dto.branchId, roomNumber, dto.scheduleStartTime, dto.scheduleEndTime);
         const passwordHash = await bcrypt.hash(dto.password, 10);
         try {
             return await this.prisma.$transaction(async (tx) => {
@@ -134,6 +181,9 @@ let DirectoryService = class DirectoryService {
                         userId: user.id,
                         branchId: dto.branchId,
                         specialization: dto.specialization,
+                        roomNumber,
+                        scheduleStartTime: dto.scheduleStartTime,
+                        scheduleEndTime: dto.scheduleEndTime,
                         approvalStatus: client_1.DoctorApprovalStatus.APPROVED,
                         slotDurationMinutes: DEFAULT_SLOT_DURATION_MINUTES,
                     },
@@ -144,7 +194,7 @@ let DirectoryService = class DirectoryService {
                         branch: true,
                     },
                 });
-                await this.createTodaySlots(tx, doctor.id, dto.branchId, DEFAULT_SLOT_DURATION_MINUTES);
+                await this.createTodaySlots(tx, doctor.id, dto.branchId, DEFAULT_SLOT_DURATION_MINUTES, dto.scheduleStartTime, dto.scheduleEndTime);
                 await tx.auditLog.create({
                     data: {
                         actorId,
@@ -156,17 +206,25 @@ let DirectoryService = class DirectoryService {
                             email: user.email,
                             branchId: dto.branchId,
                             specialization: dto.specialization,
+                            roomNumber,
+                            scheduleStartTime: dto.scheduleStartTime,
+                            scheduleEndTime: dto.scheduleEndTime,
                         },
                     },
                 });
                 return doctor;
-            });
+            }, TX_OPTIONS);
         }
         catch (error) {
             this.throwEmailConflict(error);
         }
     }
     async requestToJoin(userId, dto) {
+        if (dto.scheduleStartTime &&
+            dto.scheduleEndTime &&
+            dto.scheduleStartTime >= dto.scheduleEndTime) {
+            throw new common_1.BadRequestException('End time must be after start time.');
+        }
         const branch = await this.prisma.branch.findUnique({
             where: { id: dto.branchId },
         });
@@ -179,6 +237,12 @@ let DirectoryService = class DirectoryService {
         if (!doctor) {
             throw new common_1.NotFoundException('Doctor profile not found');
         }
+        const specialization = (dto.specialization ?? doctor.specialization).trim();
+        if (!specialization) {
+            throw new common_1.BadRequestException('Please provide your specialization with the join request.');
+        }
+        const scheduleStartTime = dto.scheduleStartTime ?? doctor.scheduleStartTime;
+        const scheduleEndTime = dto.scheduleEndTime ?? doctor.scheduleEndTime;
         return this.prisma.$transaction(async (tx) => {
             await tx.timeSlot.deleteMany({
                 where: {
@@ -191,6 +255,10 @@ let DirectoryService = class DirectoryService {
                 where: { id: doctor.id },
                 data: {
                     branchId: dto.branchId,
+                    specialization,
+                    roomNumber: null,
+                    scheduleStartTime,
+                    scheduleEndTime,
                     approvalStatus: client_1.DoctorApprovalStatus.PENDING,
                 },
                 include: { branch: true },
@@ -202,11 +270,17 @@ let DirectoryService = class DirectoryService {
                     entityType: 'Doctor',
                     entityId: doctor.id,
                     oldValue: { branchId: doctor.branchId, status: doctor.approvalStatus },
-                    newValue: { branchId: dto.branchId, status: updated.approvalStatus },
+                    newValue: {
+                        branchId: dto.branchId,
+                        specialization,
+                        status: updated.approvalStatus,
+                        scheduleStartTime,
+                        scheduleEndTime,
+                    },
                 },
             });
             return updated;
-        });
+        }, TX_OPTIONS);
     }
     async updateDoctorApproval(doctorId, dto, ownerId) {
         const doctor = await this.prisma.doctor.findUnique({
@@ -216,30 +290,49 @@ let DirectoryService = class DirectoryService {
         if (!doctor) {
             throw new common_1.NotFoundException('Doctor not found');
         }
-        if (dto.status === client_1.DoctorApprovalStatus.APPROVED && !doctor.branchId) {
-            throw new common_1.BadRequestException('Doctor must request a branch before approval');
+        const resolvedRoom = (dto.roomNumber ?? doctor.roomNumber ?? '').trim();
+        const resolvedStart = dto.scheduleStartTime ?? doctor.scheduleStartTime ?? '09:00';
+        const resolvedEnd = dto.scheduleEndTime ?? doctor.scheduleEndTime ?? '13:00';
+        if (dto.status === client_1.DoctorApprovalStatus.APPROVED) {
+            if (!doctor.branchId) {
+                throw new common_1.BadRequestException('Doctor must request a branch before approval');
+            }
+            if (!resolvedRoom) {
+                throw new common_1.BadRequestException('Room number is required to approve a doctor.');
+            }
+            await this.checkRoomClash(doctor.branchId, resolvedRoom, resolvedStart, resolvedEnd, doctor.id);
         }
         return this.prisma.$transaction(async (tx) => {
             const updated = await tx.doctor.update({
                 where: { id: doctor.id },
-                data: { approvalStatus: dto.status },
+                data: {
+                    approvalStatus: dto.status,
+                    ...(dto.status === client_1.DoctorApprovalStatus.APPROVED
+                        ? {
+                            roomNumber: resolvedRoom,
+                            scheduleStartTime: resolvedStart,
+                            scheduleEndTime: resolvedEnd,
+                        }
+                        : {}),
+                },
                 include: {
                     user: { select: { id: true, fullName: true, email: true } },
                     branch: true,
                 },
             });
+            const { start, end } = (0, dhaka_day_1.getDhakaDayRange)(new Date());
             await tx.timeSlot.deleteMany({
                 where: {
                     doctorId: doctor.id,
                     isAvailable: true,
-                    startTime: { gte: new Date() },
+                    startTime: { gte: start, lt: end },
                 },
             });
             if (dto.status === client_1.DoctorApprovalStatus.APPROVED && updated.branchId) {
-                await this.createTodaySlots(tx, doctor.id, updated.branchId, doctor.slotDurationMinutes);
+                await this.createTodaySlots(tx, doctor.id, updated.branchId, doctor.slotDurationMinutes, resolvedStart, resolvedEnd);
             }
             const statusMessage = dto.status === client_1.DoctorApprovalStatus.APPROVED
-                ? `Your request to join ${updated.branch?.name ?? 'the branch'} was approved. You can now manage your appointments.`
+                ? `Your request to join ${updated.branch?.name ?? 'the branch'} (${resolvedRoom}, ${resolvedStart} - ${resolvedEnd}) was approved. You can now manage your appointments.`
                 : `Your request to join ${updated.branch?.name ?? 'the branch'} was rejected. You can submit another request from your dashboard.`;
             await tx.notification.create({
                 data: { userId: doctor.userId, message: statusMessage },
@@ -253,11 +346,21 @@ let DirectoryService = class DirectoryService {
                     entityType: 'Doctor',
                     entityId: doctor.id,
                     oldValue: { status: doctor.approvalStatus },
-                    newValue: { status: dto.status, branchId: updated.branchId },
+                    newValue: {
+                        status: dto.status,
+                        branchId: updated.branchId,
+                        ...(dto.status === client_1.DoctorApprovalStatus.APPROVED
+                            ? {
+                                roomNumber: resolvedRoom,
+                                scheduleStartTime: resolvedStart,
+                                scheduleEndTime: resolvedEnd,
+                            }
+                            : {}),
+                    },
                 },
             });
             return updated;
-        });
+        }, TX_OPTIONS);
     }
     async updateSlotDuration(userId, dto) {
         const doctor = await this.prisma.doctor.findUnique({ where: { userId } });
@@ -271,6 +374,8 @@ let DirectoryService = class DirectoryService {
             throw new common_1.BadRequestException('Choose a branch before updating slot duration');
         }
         const branchId = doctor.branchId;
+        const scheduleStart = doctor.scheduleStartTime ?? '09:00';
+        const scheduleEnd = doctor.scheduleEndTime ?? '13:00';
         return this.prisma.$transaction(async (tx) => {
             const updated = await tx.doctor.update({
                 where: { id: doctor.id },
@@ -281,38 +386,46 @@ let DirectoryService = class DirectoryService {
                 where: {
                     doctorId: doctor.id,
                     isAvailable: true,
-                    startTime: { gte: new Date(), lt: end },
+                    startTime: { gte: start, lt: end },
                 },
             });
-            await this.createTodaySlots(tx, doctor.id, branchId, dto.slotDurationMinutes, start, end);
+            await this.createTodaySlots(tx, doctor.id, branchId, dto.slotDurationMinutes, scheduleStart, scheduleEnd);
             return updated;
-        });
+        }, TX_OPTIONS);
     }
-    async createTodaySlots(tx, doctorId, branchId, durationMinutes, dayStart, dayEnd) {
-        const range = (0, dhaka_day_1.getDhakaDayRange)(new Date());
-        const startOfDay = dayStart ?? range.start;
-        const endOfDay = dayEnd ?? range.end;
+    async createTodaySlots(tx, doctorId, branchId, durationMinutes, scheduleStartTime, scheduleEndTime) {
+        const today = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Dhaka',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        }).format(new Date());
+        const windowStart = new Date(`${today}T${scheduleStartTime}:00${DHAKA_UTC_OFFSET}`).getTime();
+        const windowEnd = new Date(`${today}T${scheduleEndTime}:00${DHAKA_UTC_OFFSET}`).getTime();
         const durationMs = durationMinutes * 60 * 1000;
-        const firstStart = Math.ceil(Math.max(Date.now(), startOfDay.getTime()) / durationMs) *
-            durationMs;
+        if (Number.isNaN(windowStart) ||
+            Number.isNaN(windowEnd) ||
+            windowStart >= windowEnd) {
+            return;
+        }
+        const { start: dayStart, end: dayEnd } = (0, dhaka_day_1.getDhakaDayRange)(new Date());
         const occupied = await tx.timeSlot.findMany({
             where: {
                 doctorId,
                 isAvailable: false,
-                startTime: { gte: startOfDay, lt: endOfDay },
+                startTime: { gte: dayStart, lt: dayEnd },
             },
             select: { startTime: true, endTime: true },
         });
         const slots = [];
-        for (let start = firstStart; start + durationMs <= endOfDay.getTime() && slots.length < SLOTS_TO_CREATE; start += durationMs) {
+        for (let start = windowStart; start + durationMs <= windowEnd; start += durationMs) {
             const end = start + durationMs;
             const overlapsBooking = occupied.some((slot) => start < slot.endTime.getTime() && end > slot.startTime.getTime());
             if (!overlapsBooking) {
-                const startTime = new Date(start);
                 slots.push({
                     doctorId,
                     branchId,
-                    startTime,
+                    startTime: new Date(start),
                     endTime: new Date(end),
                     isAvailable: true,
                 });

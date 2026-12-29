@@ -7,4 +7,6 @@ export declare class RegisterDto {
     age?: number;
     specialization?: string;
     requestedBranchId?: string;
+    scheduleStartTime?: string;
+    scheduleEndTime?: string;
 }

@@ -8,8 +8,16 @@ import { StatCard, StatusPill } from '@/components/dashboard-ui';
 import { api, apiUrl, formatDateTime, type Appointment } from '@/lib/api';
 
 type Branch = { id: string; name: string; address: string };
-type Doctor = { id: string; branchId: string; specialization: string; user: { fullName: string } };
-type Slot = { id: string; doctorId: string; startTime: string; endTime: string; isAvailable: boolean };
+type Doctor = {
+  id: string;
+  branchId: string;
+  specialization: string;
+  roomNumber?: string | null;
+  scheduleStartTime?: string | null;
+  scheduleEndTime?: string | null;
+  user: { fullName: string };
+};
+type Slot = { id: string; doctorId: string; startTime: string; endTime: string; isAvailable: boolean; isBooked?: boolean };
 type Queue = { nowServing: number | null };
 
 export default function PatientPage() {
@@ -50,7 +58,12 @@ export default function PatientPage() {
     try {
       await api('/appointments', { method: 'POST', body: JSON.stringify({ slotId: selectedSlot }) });
       setMessage('Appointment booked.'); setSelectedSlot('');
-      const nextSlots = await api<Slot[]>(`/slots?doctorId=${encodeURIComponent(doctorId)}`); setSlots(nextSlots);
+      try {
+        const nextSlots = await api<Slot[]>(`/slots?doctorId=${encodeURIComponent(doctorId)}`);
+        setSlots(nextSlots);
+      } catch {
+        setError('Appointment booked, but the available times could not refresh. Please reload this page.');
+      }
       await loadAppointments();
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not book appointment'); }
     finally { setBusy(false); }
@@ -58,6 +71,7 @@ export default function PatientPage() {
 
   const activeAppointments = appointments.filter(a => ['BOOKED', 'CHECKED_IN', 'IN_PROGRESS'].includes(a.status)).length;
   const servingNow = Object.values(nowServing).find(value => value !== null && value !== undefined) ?? '—';
+  const selectedDoctor = doctors.find(d => d.id === doctorId);
 
   return <PageShell
     title="Patient dashboard"
@@ -73,8 +87,16 @@ export default function PatientPage() {
       <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">Book an appointment</h2>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="text-sm font-medium text-slate-600 dark:text-slate-300">Branch<select value={branchId} onChange={e => setBranchId(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100 dark:border-slate-700 dark:focus:ring-blue-900/40"><option value="">Choose a branch</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-        <label className="text-sm font-medium text-slate-600 dark:text-slate-300">Doctor<select disabled={!branchId} value={doctorId} onChange={e => setDoctorId(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100 disabled:opacity-60 dark:border-slate-700 dark:focus:ring-blue-900/40"><option value="">Choose a doctor</option>{doctors.map(d => <option key={d.id} value={d.id}>{d.user.fullName} · {d.specialization}</option>)}</select></label>
+        <label className="text-sm font-medium text-slate-600 dark:text-slate-300">Doctor<select disabled={!branchId} value={doctorId} onChange={e => setDoctorId(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100 disabled:opacity-60 dark:border-slate-700 dark:focus:ring-blue-900/40"><option value="">Choose a doctor</option>{doctors.map(d => <option key={d.id} value={d.id}>{d.user.fullName} · {d.specialization}{d.roomNumber ? ` · ${d.roomNumber}` : ''}{d.scheduleStartTime && d.scheduleEndTime ? ` · ${d.scheduleStartTime} - ${d.scheduleEndTime}` : ''}</option>)}</select></label>
       </div>
+      {selectedDoctor && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-blue-100 bg-blue-50/60 px-3.5 py-2.5 text-xs text-slate-700 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-slate-200">
+          <span className="font-semibold text-blue-800 dark:text-blue-300">{selectedDoctor.user.fullName}</span>
+          <span>· {selectedDoctor.specialization}</span>
+          {selectedDoctor.roomNumber && <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-indigo-700 ring-1 ring-indigo-200/80 dark:bg-slate-800 dark:text-indigo-300 dark:ring-slate-700">{selectedDoctor.roomNumber}</span>}
+          {selectedDoctor.scheduleStartTime && selectedDoctor.scheduleEndTime && <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-teal-700 ring-1 ring-teal-200/80 dark:bg-slate-800 dark:text-teal-300 dark:ring-slate-700">{selectedDoctor.scheduleStartTime} - {selectedDoctor.scheduleEndTime}</span>}
+        </div>
+      )}
       {doctorId && <>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium text-slate-600 dark:text-slate-300">Time slots</p>
@@ -86,15 +108,18 @@ export default function PatientPage() {
         <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
           {slots.map(s => {
             const isSelected = selectedSlot === s.id;
-            if (!s.isAvailable) {
+            const isBooked = s.isBooked ?? !s.isAvailable;
+            if (isBooked) {
               return (
                 <button
                   key={s.id}
                   type="button"
-                  disabled
-                  className="cursor-not-allowed rounded-xl border border-rose-200/70 bg-rose-50/50 px-3 py-3 text-sm text-rose-400 line-through dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-400/70"
+                  disabled={isBooked}
+                  aria-label={`${formatDateTime(s.startTime)} — Booked`}
+                  className="cursor-not-allowed rounded-xl border border-rose-200/70 bg-rose-50/50 px-3 py-3 text-sm text-rose-500 opacity-60 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300"
                 >
-                  {formatDateTime(s.startTime)}
+                  <span className="block">{formatDateTime(s.startTime)}</span>
+                  <span className="mt-1 block text-[10px] font-bold uppercase tracking-wide">Booked</span>
                 </button>
               );
             }
@@ -114,7 +139,7 @@ export default function PatientPage() {
             );
           })}
         </div>
-        {slots.filter(s => s.isAvailable).length === 0 && <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">No available times for this doctor.</p>}
+        {slots.filter(s => !(s.isBooked ?? !s.isAvailable)).length === 0 && <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">No available times for this doctor.</p>}
         <button
           disabled={!selectedSlot || busy}
           onClick={() => void book()}
@@ -131,7 +156,7 @@ export default function PatientPage() {
         <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">My appointments &amp; live queue</h2>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-700 dark:bg-teal-950/60 dark:text-teal-300"><span className="h-1.5 w-1.5 rounded-full bg-teal-500" />Updates automatically</span>
       </div>
-      {appointments.length ? <div className="mt-3 grid gap-3 md:grid-cols-2">{appointments.map(a => (
+      {appointments.length ? <div className="mt-3 max-h-96 overflow-y-auto pr-1"><div className="grid gap-3 md:grid-cols-2">{appointments.map(a => (
         <article key={a.id} className="rounded-xl border border-indigo-100/80 bg-gradient-to-br from-white to-indigo-50/30 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md dark:border-slate-700/80 dark:from-slate-800/80 dark:to-slate-900/80">
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -147,7 +172,7 @@ export default function PatientPage() {
             Now serving <strong className="text-teal-600 dark:text-teal-300">{nowServing[a.slot.doctorId] ?? '—'}</strong>
           </p>
         </article>
-      ))}</div> : <div className="mt-3 rounded-xl border border-indigo-100/70 bg-indigo-50/40 px-4 py-8 text-center dark:border-slate-800 dark:bg-slate-800/40"><CalendarDays className="mx-auto text-indigo-400" size={24} /><p className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200">No appointments yet</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Choose a branch and time to book your first visit.</p></div>}
+      ))}</div></div> : <div className="mt-3 rounded-xl border border-indigo-100/70 bg-indigo-50/40 px-4 py-8 text-center dark:border-slate-800 dark:bg-slate-800/40"><CalendarDays className="mx-auto text-indigo-400" size={24} /><p className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200">No appointments yet</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Choose a branch and time to book your first visit.</p></div>}
     </section>
   </PageShell>;
 }

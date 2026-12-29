@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Activity, Building2, CalendarCheck, Users, X } from 'lucide-react';
+import Link from 'next/link';
+import { Activity, Building2, CalendarCheck, CalendarClock, Clock, DoorOpen, Users, X } from 'lucide-react';
 import { PageShell } from '@/components/navbar';
 import { StatCard, StatusPill } from '@/components/dashboard-ui';
 import { api, ApiError, formatTime, type Appointment, type DoctorProfile } from '@/lib/api';
@@ -15,11 +16,16 @@ export default function DoctorPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchId, setBranchId] = useState('');
+  const [specialization, setSpecialization] = useState('');
+  const [scheduleStartTime, setScheduleStartTime] = useState('09:00');
+  const [scheduleEndTime, setScheduleEndTime] = useState('13:00');
   const [branchModalOpen, setBranchModalOpen] = useState(false);
   const [duration, setDuration] = useState(15);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const profileLoaded = useRef(false);
+  const refreshInProgress = useRef(false);
 
   const loadDashboard = useCallback(async () => {
     const [profile, branchRows] = await Promise.all([
@@ -27,8 +33,10 @@ export default function DoctorPage() {
       api<Branch[]>('/branches'),
     ]);
     setDoctor(profile);
-    setDuration(profile.slotDurationMinutes);
-    setBranchId(profile.branchId ?? '');
+    if (!profileLoaded.current) {
+      setDuration(profile.slotDurationMinutes);
+      profileLoaded.current = true;
+    }
     setBranches(branchRows);
     if (profile.approvalStatus === 'APPROVED') {
       const rows = await api<Appointment[]>('/appointments');
@@ -41,10 +49,21 @@ export default function DoctorPage() {
 
   useEffect(() => {
     if (!localStorage.getItem('careflow_token')) { router.replace('/login'); return; }
-    void loadDashboard().catch(e => setError(e instanceof Error ? e.message : 'Could not load dashboard'));
+    const refresh = async () => {
+      if (refreshInProgress.current) return;
+      refreshInProgress.current = true;
+      try {
+        await loadDashboard();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Could not refresh dashboard');
+      } finally {
+        refreshInProgress.current = false;
+      }
+    };
+    void refresh();
     const timer = window.setInterval(() => {
-      void loadDashboard().catch(e => setError(e instanceof Error ? e.message : 'Could not refresh dashboard'));
-    }, 15000);
+      void refresh();
+    }, 30000);
     return () => window.clearInterval(timer);
   }, [router, loadDashboard]);
 
@@ -69,7 +88,8 @@ export default function DoctorPage() {
     setError(''); setNotice(''); setBusy(true);
     try {
       const updated = await api<DoctorProfile>('/doctors/join-request', {
-        method: 'POST', body: JSON.stringify({ branchId }),
+        method: 'POST',
+        body: JSON.stringify({ branchId, specialization: specialization.trim(), scheduleStartTime, scheduleEndTime }),
       });
       setDoctor(updated);
       setBranchModalOpen(false);
@@ -85,7 +105,7 @@ export default function DoctorPage() {
       const updated = await api<DoctorProfile>('/doctors/me/slot-duration', {
         method: 'PATCH', body: JSON.stringify({ slotDurationMinutes: duration }),
       });
-      setDoctor(updated); setNotice('Slot duration saved. Upcoming available times were refreshed.');
+      setDoctor(updated); setDuration(updated.slotDurationMinutes); setNotice('Slot duration saved. Upcoming available times were refreshed.');
       await loadDashboard();
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not update slot duration'); }
     finally { setBusy(false); }
@@ -105,11 +125,13 @@ export default function DoctorPage() {
   const active = appointments.filter(a => ['BOOKED', 'CHECKED_IN', 'IN_PROGRESS'].includes(a.status)).length;
   const current = appointments.find(a => a.status === 'IN_PROGRESS');
   const waiting = appointments.filter(a => ['BOOKED', 'CHECKED_IN'].includes(a.status)).length;
-  const statusMessage = doctor?.approvalStatus === 'APPROVED'
-    ? 'Your account is approved. You can manage today’s queue or request a branch transfer anytime.'
-    : doctor?.approvalStatus === 'REJECTED'
-      ? 'Your last request was not approved. Choose a branch to submit a new request.'
-      : 'Your branch request is waiting for owner approval. You can update your requested branch anytime.';
+  const statusMessage = !doctor?.branchId
+    ? 'Welcome! Request to join a branch with your specialization and working hours to start seeing patients.'
+    : doctor.approvalStatus === 'APPROVED'
+      ? 'Your account is approved. You can manage today’s queue or request a branch transfer anytime.'
+      : doctor.approvalStatus === 'REJECTED'
+        ? 'Your last request was not approved. Choose a branch to submit a new request.'
+        : 'Your branch request is waiting for owner approval. You can update your requested branch anytime.';
 
   return <PageShell
     title="Doctor dashboard"
@@ -152,9 +174,23 @@ export default function DoctorPage() {
                 {doctor.branch?.name ?? 'No branch assigned'}
               </h2>
               <StatusPill status={doctor.approvalStatus} />
-              <span className="rounded-full bg-teal-100/80 px-2.5 py-0.5 text-xs font-semibold text-teal-800 dark:bg-teal-500/20 dark:text-teal-300">
-                {doctor.specialization}
-              </span>
+              {doctor.specialization && (
+                <span className="rounded-full bg-teal-100/80 px-2.5 py-0.5 text-xs font-semibold text-teal-800 dark:bg-teal-500/20 dark:text-teal-300">
+                  {doctor.specialization}
+                </span>
+              )}
+              {doctor.roomNumber && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100/80 px-2.5 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300">
+                  <DoorOpen size={12} />
+                  {doctor.roomNumber}
+                </span>
+              )}
+              {doctor.scheduleStartTime && doctor.scheduleEndTime && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  <Clock size={12} />
+                  {doctor.scheduleStartTime} - {doctor.scheduleEndTime}
+                </span>
+              )}
             </div>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{statusMessage}</p>
             {doctor.branch?.address && (
@@ -164,7 +200,13 @@ export default function DoctorPage() {
         </div>
         <button
           type="button"
-          onClick={() => { setBranchId(doctor.branchId ?? ''); setBranchModalOpen(true); }}
+          onClick={() => {
+            setBranchId(doctor.branchId ?? '');
+            setSpecialization(doctor.specialization ?? '');
+            setScheduleStartTime(doctor.scheduleStartTime ?? '09:00');
+            setScheduleEndTime(doctor.scheduleEndTime ?? '13:00');
+            setBranchModalOpen(true);
+          }}
           className="inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-semibold text-teal-700 shadow-xs transition hover:border-teal-400 hover:bg-teal-50 active:scale-[0.98] dark:border-teal-700/60 dark:bg-slate-800 dark:text-teal-300 dark:hover:bg-teal-950/50"
         >
           <Building2 size={15} />
@@ -207,7 +249,7 @@ export default function DoctorPage() {
           <h2 className="font-semibold tracking-tight text-slate-900 dark:text-white">Today’s queue</h2>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{appointments.length} appointments</p>
         </div>
-        {appointments.length ? <div className="divide-y divide-slate-100 dark:divide-slate-800">{appointments.map(appointment => (
+        {appointments.length ? <div className="max-h-96 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">{appointments.map(appointment => (
           <article key={appointment.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-indigo-50/40 dark:hover:bg-indigo-950/30">
             <div className="flex items-center gap-4">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-teal-500 to-cyan-600 font-bold text-white shadow-sm">{appointment.queueNumber}</span>
@@ -248,7 +290,7 @@ export default function DoctorPage() {
                 {doctor?.branchId ? 'Change branch' : 'Request a branch'}
               </h2>
               <p className="mt-0.5 text-xs text-teal-100">
-                Select a CareFlow branch to join. The owner will review and approve your request.
+                Select a CareFlow branch, your specialization, and working hours. The owner will assign a room and approve your request.
               </p>
             </div>
             <button type="button" onClick={() => setBranchModalOpen(false)} aria-label="Close dialog" className="grid h-8 w-8 place-items-center rounded-lg text-white/80 hover:bg-white/15 hover:text-white">
@@ -256,6 +298,24 @@ export default function DoctorPage() {
             </button>
           </div>
           <form onSubmit={event => void requestBranch(event)} className="space-y-4 p-5">
+            <Link
+              href="/schedules"
+              target="_blank"
+              className="flex items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50/70 px-3.5 py-2.5 text-sm font-semibold text-teal-800 transition hover:border-teal-400 hover:bg-teal-100/70 dark:border-teal-800/60 dark:bg-teal-950/40 dark:text-teal-300 dark:hover:bg-teal-950/70"
+            >
+              <span className="inline-flex items-center gap-2"><CalendarClock size={16} />Check available schedules &amp; rooms</span>
+              <span aria-hidden="true">↗</span>
+            </Link>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+              Specialization
+              <input
+                required
+                value={specialization}
+                onChange={e => setSpecialization(e.target.value)}
+                placeholder="e.g. Cardiology"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100 dark:border-slate-700 dark:focus:ring-teal-900/40"
+              />
+            </label>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
               Branch
               <select
@@ -272,6 +332,28 @@ export default function DoctorPage() {
                 ))}
               </select>
             </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                Start time
+                <input
+                  required
+                  type="time"
+                  value={scheduleStartTime}
+                  onChange={e => setScheduleStartTime(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100 dark:border-slate-700 dark:focus:ring-teal-900/40"
+                />
+              </label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                End time
+                <input
+                  required
+                  type="time"
+                  value={scheduleEndTime}
+                  onChange={e => setScheduleEndTime(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100 dark:border-slate-700 dark:focus:ring-teal-900/40"
+                />
+              </label>
+            </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"

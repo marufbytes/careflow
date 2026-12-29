@@ -39,7 +39,10 @@ export declare class AuthService {
             } | null;
         } & {
             id: string;
+            roomNumber: string | null;
             specialization: string;
+            scheduleStartTime: string | null;
+            scheduleEndTime: string | null;
             approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
             slotDurationMinutes: number;
             userId: string;
@@ -54,7 +57,10 @@ export declare class AuthService {
             } | null;
         } & {
             id: string;
+            roomNumber: string | null;
             specialization: string;
+            scheduleStartTime: string | null;
+            scheduleEndTime: string | null;
             approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
             slotDurationMinutes: number;
             userId: string;
@@ -77,7 +83,10 @@ export declare class AuthService {
             } | null;
         } & {
             id: string;
+            roomNumber: string | null;
             specialization: string;
+            scheduleStartTime: string | null;
+            scheduleEndTime: string | null;
             approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
             slotDurationMinutes: number;
             userId: string;
@@ -92,7 +101,10 @@ export declare class AuthService {
             } | null;
         } & {
             id: string;
+            roomNumber: string | null;
             specialization: string;
+            scheduleStartTime: string | null;
+            scheduleEndTime: string | null;
             approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
             slotDurationMinutes: number;
             userId: string;

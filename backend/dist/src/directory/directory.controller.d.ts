@@ -8,12 +8,25 @@ import { DirectoryService } from './directory.service';
 export declare class DirectoryController {
     private directoryService;
     constructor(directoryService: DirectoryService);
-    getBranches(): import("@prisma/client").Prisma.PrismaPromise<{
+    getBranches(): import("@prisma/client").Prisma.PrismaPromise<({
+        doctors: {
+            id: string;
+            user: {
+                email: string;
+                fullName: string;
+            };
+            roomNumber: string | null;
+            specialization: string;
+            scheduleStartTime: string | null;
+            scheduleEndTime: string | null;
+            slotDurationMinutes: number;
+        }[];
+    } & {
         name: string;
         id: string;
         address: string;
         createdAt: Date;
-    }[]>;
+    })[]>;
     createBranch(dto: CreateBranchDto, req: {
         user: JwtUser;
     }): Promise<{
@@ -35,7 +48,10 @@ export declare class DirectoryController {
         };
     } & {
         id: string;
+        roomNumber: string | null;
         specialization: string;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
@@ -54,7 +70,10 @@ export declare class DirectoryController {
         };
     } & {
         id: string;
+        roomNumber: string | null;
         specialization: string;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
@@ -71,7 +90,10 @@ export declare class DirectoryController {
         } | null;
     } & {
         id: string;
+        roomNumber: string | null;
         specialization: string;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
@@ -80,9 +102,9 @@ export declare class DirectoryController {
     getSlots(doctorId?: string): import("@prisma/client").Prisma.PrismaPromise<{
         id: string;
         branchId: string;
+        isAvailable: boolean;
         startTime: Date;
         endTime: Date;
-        isAvailable: boolean;
         doctorId: string;
     }[]>;
     createDoctor(dto: CreateDoctorDto, req: {
@@ -102,7 +124,10 @@ export declare class DirectoryController {
         };
     } & {
         id: string;
+        roomNumber: string | null;
         specialization: string;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
@@ -119,7 +144,10 @@ export declare class DirectoryController {
         } | null;
     } & {
         id: string;
+        roomNumber: string | null;
         specialization: string;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
@@ -141,7 +169,10 @@ export declare class DirectoryController {
         };
     } & {
         id: string;
+        roomNumber: string | null;
         specialization: string;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
@@ -151,7 +182,10 @@ export declare class DirectoryController {
         user: JwtUser;
     }): Promise<{
         id: string;
+        roomNumber: string | null;
         specialization: string;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;

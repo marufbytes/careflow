@@ -8,12 +8,25 @@ import { SlotDurationDto } from './dto/slot-duration.dto';
 export declare class DirectoryService {
     private prisma;
     constructor(prisma: PrismaService);
-    getBranches(): Prisma.PrismaPromise<{
+    getBranches(): Prisma.PrismaPromise<({
+        doctors: {
+            id: string;
+            user: {
+                email: string;
+                fullName: string;
+            };
+            roomNumber: string | null;
+            specialization: string;
+            scheduleStartTime: string | null;
+            scheduleEndTime: string | null;
+            slotDurationMinutes: number;
+        }[];
+    } & {
         name: string;
         id: string;
         address: string;
         createdAt: Date;
-    }[]>;
+    })[]>;
     getDoctors(branchId?: string): Prisma.PrismaPromise<({
         branch: {
             name: string;
@@ -27,7 +40,10 @@ export declare class DirectoryService {
         };
     } & {
         id: string;
+        roomNumber: string | null;
         specialization: string;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
@@ -46,7 +62,10 @@ export declare class DirectoryService {
         };
     } & {
         id: string;
+        roomNumber: string | null;
         specialization: string;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
@@ -61,7 +80,10 @@ export declare class DirectoryService {
         } | null;
     } & {
         id: string;
+        roomNumber: string | null;
         specialization: string;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
@@ -70,11 +92,12 @@ export declare class DirectoryService {
     getSlots(doctorId?: string): Prisma.PrismaPromise<{
         id: string;
         branchId: string;
+        isAvailable: boolean;
         startTime: Date;
         endTime: Date;
-        isAvailable: boolean;
         doctorId: string;
     }[]>;
+    checkRoomClash(branchId: string, roomNumber: string, startTime: string, endTime: string, excludeDoctorId?: string): Promise<void>;
     createBranch(dto: CreateBranchDto, actorId: string): Promise<{
         name: string;
         id: string;
@@ -96,7 +119,10 @@ export declare class DirectoryService {
         };
     } & {
         id: string;
+        roomNumber: string | null;
         specialization: string;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
@@ -111,7 +137,10 @@ export declare class DirectoryService {
         } | null;
     } & {
         id: string;
+        roomNumber: string | null;
         specialization: string;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
@@ -131,7 +160,10 @@ export declare class DirectoryService {
         };
     } & {
         id: string;
+        roomNumber: string | null;
         specialization: string;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;
@@ -139,7 +171,10 @@ export declare class DirectoryService {
     }>;
     updateSlotDuration(userId: string, dto: SlotDurationDto): Promise<{
         id: string;
+        roomNumber: string | null;
         specialization: string;
+        scheduleStartTime: string | null;
+        scheduleEndTime: string | null;
         approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
         slotDurationMinutes: number;
         userId: string;

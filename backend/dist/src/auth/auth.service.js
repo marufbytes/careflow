@@ -63,12 +63,19 @@ let AuthService = class AuthService {
             throw new common_1.ConflictException('Email is already registered');
         }
         const role = dto.role ?? client_1.Role.PATIENT;
-        if (role === client_1.Role.DOCTOR && dto.requestedBranchId) {
-            const branch = await this.prisma.branch.findUnique({
-                where: { id: dto.requestedBranchId },
-            });
-            if (!branch) {
-                throw new common_1.NotFoundException('Requested branch not found');
+        if (role === client_1.Role.DOCTOR) {
+            if (dto.scheduleStartTime &&
+                dto.scheduleEndTime &&
+                dto.scheduleStartTime >= dto.scheduleEndTime) {
+                throw new common_1.BadRequestException('End time must be after start time.');
+            }
+            if (dto.requestedBranchId) {
+                const branch = await this.prisma.branch.findUnique({
+                    where: { id: dto.requestedBranchId },
+                });
+                if (!branch) {
+                    throw new common_1.NotFoundException('Requested branch not found');
+                }
             }
         }
         const passwordHash = await bcrypt.hash(dto.password, 10);
@@ -87,7 +94,9 @@ let AuthService = class AuthService {
                     data: {
                         userId: createdUser.id,
                         branchId: dto.requestedBranchId ?? null,
-                        specialization: dto.specialization,
+                        specialization: dto.specialization?.trim() ?? '',
+                        scheduleStartTime: dto.scheduleStartTime ?? null,
+                        scheduleEndTime: dto.scheduleEndTime ?? null,
                         approvalStatus: client_1.DoctorApprovalStatus.PENDING,
                     },
                 });

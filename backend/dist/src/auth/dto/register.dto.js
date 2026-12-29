@@ -21,6 +21,8 @@ class RegisterDto {
     age;
     specialization;
     requestedBranchId;
+    scheduleStartTime;
+    scheduleEndTime;
 }
 exports.RegisterDto = RegisterDto;
 __decorate([
@@ -56,10 +58,12 @@ __decorate([
     __metadata("design:type", Number)
 ], RegisterDto.prototype, "age", void 0);
 __decorate([
-    (0, swagger_1.ApiPropertyOptional)({ example: 'Cardiology' }),
-    (0, class_validator_1.ValidateIf)((dto) => dto.role === client_1.Role.DOCTOR),
+    (0, swagger_1.ApiPropertyOptional)({
+        example: 'Cardiology',
+        description: 'Optional for doctors — can be set later in the branch join request',
+    }),
+    (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
-    (0, class_validator_1.IsNotEmpty)(),
     __metadata("design:type", String)
 ], RegisterDto.prototype, "specialization", void 0);
 __decorate([
@@ -68,4 +72,20 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], RegisterDto.prototype, "requestedBranchId", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ example: '10:00', description: 'Doctor shift start time (24h HH:mm)' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.Matches)(/^([01]\d|2[0-3]):[0-5]\d$/, {
+        message: 'scheduleStartTime must be in 24h HH:mm format',
+    }),
+    __metadata("design:type", String)
+], RegisterDto.prototype, "scheduleStartTime", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ example: '14:00', description: 'Doctor shift end time (24h HH:mm)' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.Matches)(/^([01]\d|2[0-3]):[0-5]\d$/, {
+        message: 'scheduleEndTime must be in 24h HH:mm format',
+    }),
+    __metadata("design:type", String)
+], RegisterDto.prototype, "scheduleEndTime", void 0);
 //# sourceMappingURL=register.dto.js.map

@@ -58,6 +58,9 @@ model Doctor {
   userId               String               @unique
   branchId             String?
   specialization       String
+  roomNumber           String?
+  scheduleStartTime    String?
+  scheduleEndTime      String?
   approvalStatus       DoctorApprovalStatus @default(APPROVED)
   slotDurationMinutes  Int                  @default(15)
 

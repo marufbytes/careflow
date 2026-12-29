@@ -428,11 +428,11 @@ const DOCTORS = [
         specialization: 'Gynecology',
     },
 ];
-const SHIFT_TEMPLATES = [
-    ['09:00', '09:15', '09:30', '09:45', '10:00'],
-    ['10:30', '10:45', '11:00', '11:15', '11:30', '11:45'],
-    ['14:00', '14:15', '14:30', '14:45', '15:00'],
-    ['17:00', '17:15', '17:30', '17:45'],
+const SHIFT_WINDOWS = [
+    { start: '09:00', end: '10:30' },
+    { start: '11:00', end: '12:30' },
+    { start: '14:00', end: '15:30' },
+    { start: '16:00', end: '17:30' },
 ];
 function dhakaDate(dayOffset) {
     const now = new Date(Date.now() + dayOffset * 24 * 60 * 60 * 1000);
@@ -442,6 +442,19 @@ function dhakaDate(dayOffset) {
         month: '2-digit',
         day: '2-digit',
     }).format(now);
+}
+function buildSlotsForWindow(date, startHHMM, endHHMM, durationMinutes) {
+    const windowStart = new Date(`${date}T${startHHMM}:00${DHAKA_UTC_OFFSET}`).getTime();
+    const windowEnd = new Date(`${date}T${endHHMM}:00${DHAKA_UTC_OFFSET}`).getTime();
+    const stepMs = durationMinutes * 60 * 1000;
+    const result = [];
+    for (let t = windowStart; t + stepMs <= windowEnd; t += stepMs) {
+        result.push({
+            startTime: new Date(t),
+            endTime: new Date(t + stepMs),
+        });
+    }
+    return result;
 }
 async function main() {
     console.log('🌱 Seeding CareFlow database...');
@@ -499,60 +512,101 @@ async function main() {
     });
     const userIdByEmail = new Map(users.map((u) => [u.email, u.id]));
     console.log(`  ✔ Users: ${users.length}`);
-    const doctorCreates = DOCTORS.map((d) => ({
-        userId: userIdByEmail.get(d.email),
-        branchId: branchByName.get(d.branch).id,
-        specialization: d.specialization,
-        approvalStatus: client_1.DoctorApprovalStatus.APPROVED,
-        slotDurationMinutes: SLOT_DURATION_MINUTES,
-    }));
-    await prisma.doctor.createMany({
-        data: doctorCreates,
-        skipDuplicates: true,
+    const countPerBranch = new Map();
+    const doctorPlans = DOCTORS.map((d) => {
+        const idxInBranch = countPerBranch.get(d.branch) ?? 0;
+        countPerBranch.set(d.branch, idxInBranch + 1);
+        const roomNumber = `Room ${101 + Math.floor(idxInBranch / SHIFT_WINDOWS.length)}`;
+        const shift = SHIFT_WINDOWS[idxInBranch % SHIFT_WINDOWS.length];
+        return {
+            ...d,
+            userId: userIdByEmail.get(d.email),
+            branchId: branchByName.get(d.branch).id,
+            roomNumber,
+            scheduleStartTime: shift.start,
+            scheduleEndTime: shift.end,
+        };
     });
-    const doctorUserIds = DOCTORS.map((d) => userIdByEmail.get(d.email));
-    await prisma.doctor.updateMany({
-        where: { userId: { in: doctorUserIds } },
-        data: {
+    await prisma.doctor.createMany({
+        data: doctorPlans.map((p) => ({
+            userId: p.userId,
+            branchId: p.branchId,
+            specialization: p.specialization,
+            roomNumber: p.roomNumber,
+            scheduleStartTime: p.scheduleStartTime,
+            scheduleEndTime: p.scheduleEndTime,
             approvalStatus: client_1.DoctorApprovalStatus.APPROVED,
             slotDurationMinutes: SLOT_DURATION_MINUTES,
-        },
+        })),
+        skipDuplicates: true,
     });
-    const sultanaUserId = userIdByEmail.get('dr.sultana@careflow.com');
-    if (sultanaUserId) {
+    const groups = new Map();
+    for (const p of doctorPlans) {
+        const key = `${p.roomNumber}|${p.scheduleStartTime}|${p.scheduleEndTime}`;
+        const group = groups.get(key) ?? {
+            roomNumber: p.roomNumber,
+            start: p.scheduleStartTime,
+            end: p.scheduleEndTime,
+            userIds: [],
+        };
+        group.userIds.push(p.userId);
+        groups.set(key, group);
+    }
+    for (const group of groups.values()) {
         await prisma.doctor.updateMany({
-            where: { userId: sultanaUserId },
-            data: { specialization: 'Medicine' },
+            where: { userId: { in: group.userIds } },
+            data: {
+                roomNumber: group.roomNumber,
+                scheduleStartTime: group.start,
+                scheduleEndTime: group.end,
+                approvalStatus: client_1.DoctorApprovalStatus.APPROVED,
+                slotDurationMinutes: SLOT_DURATION_MINUTES,
+            },
         });
     }
+    const doctorUserIds = doctorPlans.map((p) => p.userId);
     const doctors = await prisma.doctor.findMany({
         where: { userId: { in: doctorUserIds } },
-        select: { id: true, branchId: true, userId: true },
+        select: {
+            id: true,
+            branchId: true,
+            scheduleStartTime: true,
+            scheduleEndTime: true,
+            slotDurationMinutes: true,
+        },
     });
-    console.log(`  ✔ Doctors: ${doctors.length}`);
+    console.log(`  ✔ Doctors: ${doctors.length} (with clash-free rooms & hours)`);
     const today = dhakaDate(0);
+    const dayStart = new Date(`${today}T00:00:00${DHAKA_UTC_OFFSET}`);
+    const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+    await prisma.timeSlot.deleteMany({
+        where: {
+            doctorId: { in: doctors.map((d) => d.id) },
+            isAvailable: true,
+            startTime: { gte: dayStart, lt: dayEnd },
+        },
+    });
     const slotCreates = [];
-    doctors.forEach((doc, idx) => {
-        if (!doc.branchId)
-            return;
-        const times = SHIFT_TEMPLATES[idx % SHIFT_TEMPLATES.length];
-        for (const time of times) {
-            const startTime = new Date(`${today}T${time}:00${DHAKA_UTC_OFFSET}`);
-            const endTime = new Date(startTime.getTime() + SLOT_DURATION_MINUTES * 60 * 1000);
+    for (const doc of doctors) {
+        if (!doc.branchId || !doc.scheduleStartTime || !doc.scheduleEndTime) {
+            continue;
+        }
+        const windows = buildSlotsForWindow(today, doc.scheduleStartTime, doc.scheduleEndTime, doc.slotDurationMinutes);
+        for (const w of windows) {
             slotCreates.push({
                 doctorId: doc.id,
                 branchId: doc.branchId,
-                startTime,
-                endTime,
+                startTime: w.startTime,
+                endTime: w.endTime,
                 isAvailable: true,
             });
         }
-    });
+    }
     const slotResult = await prisma.timeSlot.createMany({
         data: slotCreates,
         skipDuplicates: true,
     });
-    console.log(`  ✔ TimeSlots for ${today}: ${slotCreates.length} prepared (${slotResult.count} newly inserted)`);
+    console.log(`  ✔ TimeSlots for ${today}: ${slotCreates.length} prepared (${slotResult.count} inserted)`);
     console.log('✅ Seeding complete.');
 }
 main()

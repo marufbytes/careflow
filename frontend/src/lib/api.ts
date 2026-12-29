@@ -53,6 +53,9 @@ export type DoctorProfile = {
   id: string;
   branchId: string | null;
   specialization: string;
+  roomNumber?: string | null;
+  scheduleStartTime?: string | null;
+  scheduleEndTime?: string | null;
   approvalStatus: ApprovalStatus;
   slotDurationMinutes: number;
   branch?: { id: string; name: string; address: string } | null;

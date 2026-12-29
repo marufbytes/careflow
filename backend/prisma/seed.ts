@@ -3,6 +3,8 @@
  *
  * Idempotent & fast: uses bulk `createMany({ skipDuplicates: true })` so it
  * completes in a handful of queries without hitting Neon timeouts.
+ * Assigns non-overlapping roomNumber + scheduleStartTime/scheduleEndTime per branch
+ * and generates today's TimeSlots strictly within each doctor's working hours.
  *
  * Run with: npx prisma db seed
  */
@@ -447,12 +449,12 @@ const DOCTORS: DoctorSeed[] = [
   },
 ];
 
-// Four realistic 15-minute shift templates (4–6 slots each) rotated across doctors
-const SHIFT_TEMPLATES: string[][] = [
-  ['09:00', '09:15', '09:30', '09:45', '10:00'],
-  ['10:30', '10:45', '11:00', '11:15', '11:30', '11:45'],
-  ['14:00', '14:15', '14:30', '14:45', '15:00'],
-  ['17:00', '17:15', '17:30', '17:45'],
+// Four non-overlapping working-hour shifts per room (each 90 min = 6 x 15-min slots)
+const SHIFT_WINDOWS: Array<{ start: string; end: string }> = [
+  { start: '09:00', end: '10:30' },
+  { start: '11:00', end: '12:30' },
+  { start: '14:00', end: '15:30' },
+  { start: '16:00', end: '17:30' },
 ];
 
 /** Returns the calendar date (YYYY-MM-DD) in Dhaka, offset by `dayOffset` days. */
@@ -464,6 +466,27 @@ function dhakaDate(dayOffset: number): string {
     month: '2-digit',
     day: '2-digit',
   }).format(now);
+}
+
+/** Builds Date slots strictly within [startHHMM, endHHMM) for `date` in Dhaka time. */
+function buildSlotsForWindow(
+  date: string,
+  startHHMM: string,
+  endHHMM: string,
+  durationMinutes: number,
+): Array<{ startTime: Date; endTime: Date }> {
+  const windowStart = new Date(`${date}T${startHHMM}:00${DHAKA_UTC_OFFSET}`).getTime();
+  const windowEnd = new Date(`${date}T${endHHMM}:00${DHAKA_UTC_OFFSET}`).getTime();
+  const stepMs = durationMinutes * 60 * 1000;
+  const result: Array<{ startTime: Date; endTime: Date }> = [];
+
+  for (let t = windowStart; t + stepMs <= windowEnd; t += stepMs) {
+    result.push({
+      startTime: new Date(t),
+      endTime: new Date(t + stepMs),
+    });
+  }
+  return result;
 }
 
 async function main(): Promise<void> {
@@ -535,46 +558,95 @@ async function main(): Promise<void> {
   const userIdByEmail = new Map(users.map((u) => [u.email, u.id]));
   console.log(`  ✔ Users: ${users.length}`);
 
-  // 4. Doctors (bulk insert + ensure approved & 15-min duration)
-  const doctorCreates = DOCTORS.map((d) => ({
-    userId: userIdByEmail.get(d.email)!,
-    branchId: branchByName.get(d.branch)!.id,
-    specialization: d.specialization,
-    approvalStatus: DoctorApprovalStatus.APPROVED,
-    slotDurationMinutes: SLOT_DURATION_MINUTES,
-  }));
+  // 4. Compute clash-free roomNumber + scheduleStartTime/scheduleEndTime per branch
+  const countPerBranch = new Map<BranchName, number>();
+  const doctorPlans = DOCTORS.map((d) => {
+    const idxInBranch = countPerBranch.get(d.branch) ?? 0;
+    countPerBranch.set(d.branch, idxInBranch + 1);
+    const roomNumber = `Room ${101 + Math.floor(idxInBranch / SHIFT_WINDOWS.length)}`;
+    const shift = SHIFT_WINDOWS[idxInBranch % SHIFT_WINDOWS.length];
+    return {
+      ...d,
+      userId: userIdByEmail.get(d.email)!,
+      branchId: branchByName.get(d.branch)!.id,
+      roomNumber,
+      scheduleStartTime: shift.start,
+      scheduleEndTime: shift.end,
+    };
+  });
 
+  // Bulk insert any missing doctors
   await prisma.doctor.createMany({
-    data: doctorCreates,
+    data: doctorPlans.map((p) => ({
+      userId: p.userId,
+      branchId: p.branchId,
+      specialization: p.specialization,
+      roomNumber: p.roomNumber,
+      scheduleStartTime: p.scheduleStartTime,
+      scheduleEndTime: p.scheduleEndTime,
+      approvalStatus: DoctorApprovalStatus.APPROVED,
+      slotDurationMinutes: SLOT_DURATION_MINUTES,
+    })),
     skipDuplicates: true,
   });
 
-  const doctorUserIds = DOCTORS.map((d) => userIdByEmail.get(d.email)!);
-  await prisma.doctor.updateMany({
-    where: { userId: { in: doctorUserIds } },
-    data: {
-      approvalStatus: DoctorApprovalStatus.APPROVED,
-      slotDurationMinutes: SLOT_DURATION_MINUTES,
-    },
-  });
+  // Group updates by (roomNumber, scheduleStartTime, scheduleEndTime) so we update all
+  // existing doctors in just ~16 fast updateMany calls instead of 57 individual updates.
+  const groups = new Map<
+    string,
+    { roomNumber: string; start: string; end: string; userIds: string[] }
+  >();
+  for (const p of doctorPlans) {
+    const key = `${p.roomNumber}|${p.scheduleStartTime}|${p.scheduleEndTime}`;
+    const group = groups.get(key) ?? {
+      roomNumber: p.roomNumber,
+      start: p.scheduleStartTime,
+      end: p.scheduleEndTime,
+      userIds: [],
+    };
+    group.userIds.push(p.userId);
+    groups.set(key, group);
+  }
 
-  // Ensure dr.sultana's specialization matches the standard category list
-  const sultanaUserId = userIdByEmail.get('dr.sultana@careflow.com');
-  if (sultanaUserId) {
+  for (const group of groups.values()) {
     await prisma.doctor.updateMany({
-      where: { userId: sultanaUserId },
-      data: { specialization: 'Medicine' },
+      where: { userId: { in: group.userIds } },
+      data: {
+        roomNumber: group.roomNumber,
+        scheduleStartTime: group.start,
+        scheduleEndTime: group.end,
+        approvalStatus: DoctorApprovalStatus.APPROVED,
+        slotDurationMinutes: SLOT_DURATION_MINUTES,
+      },
     });
   }
 
+  const doctorUserIds = doctorPlans.map((p) => p.userId);
   const doctors = await prisma.doctor.findMany({
     where: { userId: { in: doctorUserIds } },
-    select: { id: true, branchId: true, userId: true },
+    select: {
+      id: true,
+      branchId: true,
+      scheduleStartTime: true,
+      scheduleEndTime: true,
+      slotDurationMinutes: true,
+    },
   });
-  console.log(`  ✔ Doctors: ${doctors.length}`);
+  console.log(`  ✔ Doctors: ${doctors.length} (with clash-free rooms & hours)`);
 
-  // 5. TimeSlots: 4–6 available 15-minute slots for today per doctor (single createMany)
+  // 5. Refresh today's unbooked TimeSlots strictly between scheduleStartTime and scheduleEndTime
   const today = dhakaDate(0);
+  const dayStart = new Date(`${today}T00:00:00${DHAKA_UTC_OFFSET}`);
+  const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+
+  await prisma.timeSlot.deleteMany({
+    where: {
+      doctorId: { in: doctors.map((d) => d.id) },
+      isAvailable: true,
+      startTime: { gte: dayStart, lt: dayEnd },
+    },
+  });
+
   const slotCreates: Array<{
     doctorId: string;
     branchId: string;
@@ -583,30 +655,33 @@ async function main(): Promise<void> {
     isAvailable: boolean;
   }> = [];
 
-  doctors.forEach((doc, idx) => {
-    if (!doc.branchId) return;
-    const times = SHIFT_TEMPLATES[idx % SHIFT_TEMPLATES.length];
-    for (const time of times) {
-      const startTime = new Date(`${today}T${time}:00${DHAKA_UTC_OFFSET}`);
-      const endTime = new Date(
-        startTime.getTime() + SLOT_DURATION_MINUTES * 60 * 1000,
-      );
+  for (const doc of doctors) {
+    if (!doc.branchId || !doc.scheduleStartTime || !doc.scheduleEndTime) {
+      continue;
+    }
+    const windows = buildSlotsForWindow(
+      today,
+      doc.scheduleStartTime,
+      doc.scheduleEndTime,
+      doc.slotDurationMinutes,
+    );
+    for (const w of windows) {
       slotCreates.push({
         doctorId: doc.id,
         branchId: doc.branchId,
-        startTime,
-        endTime,
+        startTime: w.startTime,
+        endTime: w.endTime,
         isAvailable: true,
       });
     }
-  });
+  }
 
   const slotResult = await prisma.timeSlot.createMany({
     data: slotCreates,
     skipDuplicates: true,
   });
   console.log(
-    `  ✔ TimeSlots for ${today}: ${slotCreates.length} prepared (${slotResult.count} newly inserted)`,
+    `  ✔ TimeSlots for ${today}: ${slotCreates.length} prepared (${slotResult.count} inserted)`,
   );
 
   console.log('✅ Seeding complete.');
