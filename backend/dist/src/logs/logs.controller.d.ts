@@ -27,4 +27,9 @@ export declare class LogsController {
         message: string;
         isRead: boolean;
     }[]>;
+    markNotificationsRead(req: {
+        user: JwtUser;
+    }): Promise<{
+        updatedCount: number;
+    }>;
 }

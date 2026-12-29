@@ -19,6 +19,7 @@ export default function DoctorPage() {
   const [specialization, setSpecialization] = useState('');
   const [scheduleStartTime, setScheduleStartTime] = useState('09:00');
   const [scheduleEndTime, setScheduleEndTime] = useState('13:00');
+  const [roomNumber, setRoomNumber] = useState('');
   const [branchModalOpen, setBranchModalOpen] = useState(false);
   const [duration, setDuration] = useState(15);
   const [error, setError] = useState('');
@@ -89,11 +90,11 @@ export default function DoctorPage() {
     try {
       const updated = await api<DoctorProfile>('/doctors/join-request', {
         method: 'POST',
-        body: JSON.stringify({ branchId, specialization: specialization.trim(), scheduleStartTime, scheduleEndTime }),
+        body: JSON.stringify({ branchId, specialization: specialization.trim(), roomNumber: roomNumber.trim() || undefined, scheduleStartTime, scheduleEndTime }),
       });
       setDoctor(updated);
       setBranchModalOpen(false);
-      setNotice('Your branch request was sent to the owner for approval.');
+      setNotice('Your schedule and room change request was sent to the owner for approval.');
       await loadDashboard();
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not submit branch request'); }
     finally { setBusy(false); }
@@ -124,6 +125,7 @@ export default function DoctorPage() {
 
   const active = appointments.filter(a => ['BOOKED', 'CHECKED_IN', 'IN_PROGRESS'].includes(a.status)).length;
   const current = appointments.find(a => a.status === 'IN_PROGRESS');
+  const nowServing = current ?? appointments.find(a => ['BOOKED', 'CHECKED_IN'].includes(a.status));
   const waiting = appointments.filter(a => ['BOOKED', 'CHECKED_IN'].includes(a.status)).length;
   const statusMessage = !doctor?.branchId
     ? 'Welcome! Request to join a branch with your specialization and working hours to start seeing patients.'
@@ -205,12 +207,13 @@ export default function DoctorPage() {
             setSpecialization(doctor.specialization ?? '');
             setScheduleStartTime(doctor.scheduleStartTime ?? '09:00');
             setScheduleEndTime(doctor.scheduleEndTime ?? '13:00');
+            setRoomNumber(doctor.roomNumber ?? '');
             setBranchModalOpen(true);
           }}
           className="inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-white px-4 py-2.5 text-sm font-semibold text-teal-700 shadow-xs transition hover:border-teal-400 hover:bg-teal-50 active:scale-[0.98] dark:border-teal-700/60 dark:bg-slate-800 dark:text-teal-300 dark:hover:bg-teal-950/50"
         >
           <Building2 size={15} />
-          {doctor.branchId ? 'Change Branch' : 'Request Branch'}
+          Request Schedule / Room Change
         </button>
       </section>
     )}
@@ -218,7 +221,7 @@ export default function DoctorPage() {
     {doctor?.approvalStatus === 'APPROVED' && <>
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <StatCard label="Active appointments" value={active} hint="Patients in today’s queue" icon={CalendarCheck} tone="teal" />
-        <StatCard label="Now serving" value={current ? `#${current.queueNumber}` : '—'} hint={current?.patient?.fullName ?? 'No consultation in progress'} icon={Activity} tone="violet" />
+        <StatCard label="Now serving" value={nowServing ? `#${nowServing.queueNumber}` : '—'} hint={nowServing?.patient?.fullName ?? 'No patients waiting'} icon={Activity} tone="violet" />
         <StatCard label="Waiting" value={waiting} hint="Booked or checked in" icon={Users} tone="amber" />
       </div>
       <section className="mb-5 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-indigo-100/80 bg-white/95 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
@@ -259,15 +262,7 @@ export default function DoctorPage() {
               </div>
             </div>
             <div className="flex gap-2">
-              {['BOOKED', 'CHECKED_IN'].includes(appointment.status) && (
-                <button
-                  onClick={() => void updateStatus(appointment, 'IN_PROGRESS')}
-                  className="rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:from-indigo-700 hover:to-blue-700 active:scale-[0.98]"
-                >
-                  Start consultation
-                </button>
-              )}
-              {appointment.status === 'IN_PROGRESS' && (
+              {['BOOKED', 'CHECKED_IN', 'IN_PROGRESS'].includes(appointment.status) && (
                 <button
                   onClick={() => void updateStatus(appointment, 'COMPLETED')}
                   className="rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-emerald-500/20 transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98]"
@@ -287,10 +282,10 @@ export default function DoctorPage() {
           <div className="flex items-start justify-between bg-gradient-to-r from-teal-600 to-cyan-600 px-5 py-4 text-white">
             <div>
               <h2 id="branch-request-title" className="text-lg font-semibold">
-                {doctor?.branchId ? 'Change branch' : 'Request a branch'}
+                Request Schedule / Room Change
               </h2>
               <p className="mt-0.5 text-xs text-teal-100">
-                Select a CareFlow branch, your specialization, and working hours. The owner will assign a room and approve your request.
+                Request a branch, preferred room, or working hours. The owner reviews and approves every change.
               </p>
             </div>
             <button type="button" onClick={() => setBranchModalOpen(false)} aria-label="Close dialog" className="grid h-8 w-8 place-items-center rounded-lg text-white/80 hover:bg-white/15 hover:text-white">
@@ -331,6 +326,15 @@ export default function DoctorPage() {
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+              Preferred room <span className="font-normal text-slate-400">(optional)</span>
+              <input
+                value={roomNumber}
+                onChange={e => setRoomNumber(e.target.value)}
+                placeholder="e.g. Room 101"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100 dark:border-slate-700 dark:focus:ring-teal-900/40"
+              />
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">

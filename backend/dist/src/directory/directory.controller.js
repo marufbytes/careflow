@@ -45,6 +45,9 @@ let DirectoryController = class DirectoryController {
     getMyDoctor(req) {
         return this.directoryService.getMyDoctor(req.user.id);
     }
+    getDoctorSlots(doctorId) {
+        return this.directoryService.getSlots(doctorId);
+    }
     getSlots(doctorId) {
         return this.directoryService.getSlots(doctorId);
     }
@@ -108,6 +111,13 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", void 0)
 ], DirectoryController.prototype, "getMyDoctor", null);
+__decorate([
+    (0, common_1.Get)('doctors/:id/slots'),
+    __param(0, (0, common_1.Param)('id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", void 0)
+], DirectoryController.prototype, "getDoctorSlots", null);
 __decorate([
     (0, common_1.Get)('slots'),
     (0, swagger_1.ApiQuery)({ name: 'doctorId', required: false }),

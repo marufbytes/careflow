@@ -13,6 +13,12 @@ export class JoinRequestDto {
   @IsNotEmpty()
   specialization?: string;
 
+  @ApiPropertyOptional({ example: 'Room 101', description: 'Preferred room for the requested branch' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  roomNumber?: string;
+
   @ApiPropertyOptional({ example: '10:00', description: '24h start time (HH:mm)' })
   @IsOptional()
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {

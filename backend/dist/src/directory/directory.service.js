@@ -102,11 +102,36 @@ let DirectoryService = class DirectoryService {
             include: { branch: true },
         });
     }
-    getSlots(doctorId) {
-        return this.prisma.timeSlot.findMany({
-            where: { doctorId },
+    async getSlots(doctorId) {
+        const { start, end } = (0, dhaka_day_1.getDhakaDayRange)(new Date());
+        if (!doctorId) {
+            return this.prisma.timeSlot.findMany({
+                where: { startTime: { gte: start, lt: end } },
+                orderBy: { startTime: 'asc' },
+            });
+        }
+        const existing = await this.prisma.timeSlot.findMany({
+            where: { doctorId, startTime: { gte: start, lt: end } },
             orderBy: { startTime: 'asc' },
         });
+        if (existing.length > 0) {
+            return existing;
+        }
+        const doctor = await this.prisma.doctor.findUnique({
+            where: { id: doctorId },
+        });
+        if (doctor &&
+            doctor.approvalStatus === client_1.DoctorApprovalStatus.APPROVED &&
+            doctor.branchId &&
+            doctor.scheduleStartTime &&
+            doctor.scheduleEndTime) {
+            await this.createTodaySlots(this.prisma, doctor.id, doctor.branchId, doctor.slotDurationMinutes, doctor.scheduleStartTime, doctor.scheduleEndTime);
+            return this.prisma.timeSlot.findMany({
+                where: { doctorId, startTime: { gte: start, lt: end } },
+                orderBy: { startTime: 'asc' },
+            });
+        }
+        return existing;
     }
     async checkRoomClash(branchId, roomNumber, startTime, endTime, excludeDoctorId) {
         if (!startTime || !endTime || startTime >= endTime) {
@@ -243,6 +268,7 @@ let DirectoryService = class DirectoryService {
         }
         const scheduleStartTime = dto.scheduleStartTime ?? doctor.scheduleStartTime;
         const scheduleEndTime = dto.scheduleEndTime ?? doctor.scheduleEndTime;
+        const roomNumber = dto.roomNumber?.trim() || doctor.roomNumber;
         return this.prisma.$transaction(async (tx) => {
             await tx.timeSlot.deleteMany({
                 where: {
@@ -256,7 +282,7 @@ let DirectoryService = class DirectoryService {
                 data: {
                     branchId: dto.branchId,
                     specialization,
-                    roomNumber: null,
+                    roomNumber,
                     scheduleStartTime,
                     scheduleEndTime,
                     approvalStatus: client_1.DoctorApprovalStatus.PENDING,
@@ -276,6 +302,7 @@ let DirectoryService = class DirectoryService {
                         status: updated.approvalStatus,
                         scheduleStartTime,
                         scheduleEndTime,
+                        roomNumber,
                     },
                 },
             });

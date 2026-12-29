@@ -23,6 +23,7 @@ const roles_guard_1 = require("../auth/guards/roles.guard");
 const appointments_service_1 = require("./appointments.service");
 const book_appointment_dto_1 = require("./dto/book-appointment.dto");
 const update_status_dto_1 = require("./dto/update-status.dto");
+const reschedule_appointment_dto_1 = require("./dto/reschedule-appointment.dto");
 let AppointmentsController = class AppointmentsController {
     appointmentsService;
     constructor(appointmentsService) {
@@ -33,6 +34,9 @@ let AppointmentsController = class AppointmentsController {
     }
     getMyAppointments(req) {
         return this.appointmentsService.getMyAppointments(req.user.id);
+    }
+    reschedule(id, dto, req) {
+        return this.appointmentsService.reschedule(id, req.user.id, dto);
     }
     findAll(req) {
         return this.appointmentsService.findAll(req.user);
@@ -72,6 +76,18 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", void 0)
 ], AppointmentsController.prototype, "getMyAppointments", null);
+__decorate([
+    (0, common_1.Patch)(':id/reschedule'),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)(client_1.Role.PATIENT),
+    __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, common_1.Body)()),
+    __param(2, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, reschedule_appointment_dto_1.RescheduleAppointmentDto, Object]),
+    __metadata("design:returntype", void 0)
+], AppointmentsController.prototype, "reschedule", null);
 __decorate([
     (0, common_1.Get)(),
     (0, swagger_1.ApiBearerAuth)(),

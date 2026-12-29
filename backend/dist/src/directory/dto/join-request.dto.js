@@ -15,6 +15,7 @@ const class_validator_1 = require("class-validator");
 class JoinRequestDto {
     branchId;
     specialization;
+    roomNumber;
     scheduleStartTime;
     scheduleEndTime;
 }
@@ -32,6 +33,13 @@ __decorate([
     (0, class_validator_1.IsNotEmpty)(),
     __metadata("design:type", String)
 ], JoinRequestDto.prototype, "specialization", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ example: 'Room 101', description: 'Preferred room for the requested branch' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsNotEmpty)(),
+    __metadata("design:type", String)
+], JoinRequestDto.prototype, "roomNumber", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({ example: '10:00', description: '24h start time (HH:mm)' }),
     (0, class_validator_1.IsOptional)(),

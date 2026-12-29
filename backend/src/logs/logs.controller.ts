@@ -1,4 +1,4 @@
-import { Controller, Get, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Patch, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -34,5 +34,16 @@ export class LogsController {
       where: { userId: req.user.id },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  // Mark all unread notifications for the logged-in user as read
+  @Patch('notifications/read')
+  @UseGuards(JwtAuthGuard)
+  async markNotificationsRead(@Req() req: { user: JwtUser }) {
+    const result = await this.prisma.notification.updateMany({
+      where: { userId: req.user.id, isRead: false },
+      data: { isRead: true },
+    });
+    return { updatedCount: result.count };
   }
 }

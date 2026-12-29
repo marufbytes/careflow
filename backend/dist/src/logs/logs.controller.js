@@ -38,6 +38,13 @@ let LogsController = class LogsController {
             orderBy: { createdAt: 'desc' },
         });
     }
+    async markNotificationsRead(req) {
+        const result = await this.prisma.notification.updateMany({
+            where: { userId: req.user.id, isRead: false },
+            data: { isRead: true },
+        });
+        return { updatedCount: result.count };
+    }
 };
 exports.LogsController = LogsController;
 __decorate([
@@ -56,6 +63,14 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", void 0)
 ], LogsController.prototype, "getNotifications", null);
+__decorate([
+    (0, common_1.Patch)('notifications/read'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    __param(0, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], LogsController.prototype, "markNotificationsRead", null);
 exports.LogsController = LogsController = __decorate([
     (0, swagger_1.ApiTags)('Logs'),
     (0, swagger_1.ApiBearerAuth)(),

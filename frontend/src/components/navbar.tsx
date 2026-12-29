@@ -74,6 +74,13 @@ export function Navbar() {
     setDark(isDark);
     if (localStorage.getItem('careflow_token')) {
       void loadNotifications();
+      const handleRefresh = () => void loadNotifications();
+      window.addEventListener('careflow:notifications-updated', handleRefresh);
+      const timer = window.setInterval(handleRefresh, 30000);
+      return () => {
+        window.removeEventListener('careflow:notifications-updated', handleRefresh);
+        window.clearInterval(timer);
+      };
     }
   }, [loadNotifications]);
 
@@ -116,7 +123,24 @@ export function Navbar() {
     setNotifOpen(next);
     if (next) {
       setProfileOpen(false);
-      void loadNotifications();
+      const hadUnread = notifications.some((n) => !n.isRead);
+      if (hadUnread) {
+        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      }
+      void (async () => {
+        try {
+          const items = await api<Notification[]>('/notifications');
+          const hasUnread = hadUnread || items.some((n) => !n.isRead);
+          if (hasUnread) {
+            await api('/notifications/read', { method: 'PATCH' });
+            setNotifications(items.map((n) => ({ ...n, isRead: true })));
+          } else {
+            setNotifications(items);
+          }
+        } catch {
+          // Ignore background notification errors in navbar.
+        }
+      })();
     }
   }
 
@@ -155,6 +179,7 @@ export function Navbar() {
   }
 
   const doctorInfo = profile?.doctor ?? profile?.doctorProfile ?? null;
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return <>
     <header className="sticky top-0 z-40 border-b border-indigo-100/80 bg-white/80 backdrop-blur-md transition-colors dark:border-slate-800 dark:bg-slate-900/80">
@@ -206,9 +231,9 @@ export function Navbar() {
                 className="relative grid h-9 w-9 place-items-center rounded-xl border border-indigo-100 bg-white/90 text-slate-600 shadow-xs transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 active:scale-[0.97] dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-500/50 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-300"
               >
                 <Bell size={16} />
-                {notifications.length > 0 && (
+                {unreadCount > 0 && (
                   <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-1 text-[10px] font-bold text-white shadow-sm">
-                    {notifications.length > 99 ? '99+' : notifications.length}
+                    {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
               </button>
@@ -216,9 +241,9 @@ export function Navbar() {
                 <div className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-indigo-100 bg-white/95 shadow-xl shadow-indigo-950/10 backdrop-blur-md sm:w-96 dark:border-slate-700 dark:bg-slate-900/95">
                   <div className="flex items-center justify-between border-b border-indigo-100/80 bg-gradient-to-r from-indigo-50/80 to-teal-50/60 px-4 py-3 dark:border-slate-800 dark:from-indigo-950/60 dark:to-slate-900">
                     <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Notifications</h2>
-                    {notifications.length > 0 && (
+                    {unreadCount > 0 && (
                       <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-xs font-semibold text-white">
-                        {notifications.length}
+                        {unreadCount} new
                       </span>
                     )}
                   </div>

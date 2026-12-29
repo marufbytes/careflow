@@ -5,6 +5,7 @@ import { JwtUser } from '../auth/jwt-user.interface';
 import { PrismaService } from '../prisma/prisma.service';
 import { BookAppointmentDto } from './dto/book-appointment.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
+import { RescheduleAppointmentDto } from './dto/reschedule-appointment.dto';
 export interface QueueSnapshot {
     doctorId: string;
     nowServing: number | null;
@@ -23,6 +24,54 @@ export declare class AppointmentsService {
     private queueEvents;
     constructor(prisma: PrismaService);
     book(patientId: string, dto: BookAppointmentDto): Promise<{
+        slot: {
+            branch: {
+                name: string;
+                id: string;
+                address: string;
+                createdAt: Date;
+            };
+            doctor: {
+                user: {
+                    email: string;
+                    fullName: string;
+                };
+            } & {
+                id: string;
+                roomNumber: string | null;
+                specialization: string;
+                scheduleStartTime: string | null;
+                scheduleEndTime: string | null;
+                approvalStatus: import("@prisma/client").$Enums.DoctorApprovalStatus;
+                slotDurationMinutes: number;
+                userId: string;
+                branchId: string | null;
+            };
+        } & {
+            id: string;
+            branchId: string;
+            isAvailable: boolean;
+            startTime: Date;
+            endTime: Date;
+            doctorId: string;
+        };
+        patient: {
+            id: string;
+            email: string;
+            fullName: string;
+            age: number | null;
+        };
+    } & {
+        id: string;
+        createdAt: Date;
+        slotId: string;
+        patientId: string;
+        status: import("@prisma/client").$Enums.AppointmentStatus;
+        queueNumber: number;
+        version: number;
+        updatedAt: Date;
+    }>;
+    reschedule(id: string, patientId: string, dto: RescheduleAppointmentDto): Promise<{
         slot: {
             branch: {
                 name: string;

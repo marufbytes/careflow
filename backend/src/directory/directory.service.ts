@@ -74,11 +74,51 @@ export class DirectoryService {
     });
   }
 
-  getSlots(doctorId?: string) {
-    return this.prisma.timeSlot.findMany({
-      where: { doctorId },
+  async getSlots(doctorId?: string) {
+    const { start, end } = getDhakaDayRange(new Date());
+
+    if (!doctorId) {
+      return this.prisma.timeSlot.findMany({
+        where: { startTime: { gte: start, lt: end } },
+        orderBy: { startTime: 'asc' },
+      });
+    }
+
+    const existing = await this.prisma.timeSlot.findMany({
+      where: { doctorId, startTime: { gte: start, lt: end } },
       orderBy: { startTime: 'asc' },
     });
+
+    if (existing.length > 0) {
+      return existing;
+    }
+
+    // Automatic daily on-demand slot generation for approved doctors
+    const doctor = await this.prisma.doctor.findUnique({
+      where: { id: doctorId },
+    });
+    if (
+      doctor &&
+      doctor.approvalStatus === DoctorApprovalStatus.APPROVED &&
+      doctor.branchId &&
+      doctor.scheduleStartTime &&
+      doctor.scheduleEndTime
+    ) {
+      await this.createTodaySlots(
+        this.prisma,
+        doctor.id,
+        doctor.branchId,
+        doctor.slotDurationMinutes,
+        doctor.scheduleStartTime,
+        doctor.scheduleEndTime,
+      );
+      return this.prisma.timeSlot.findMany({
+        where: { doctorId, startTime: { gte: start, lt: end } },
+        orderBy: { startTime: 'asc' },
+      });
+    }
+
+    return existing;
   }
 
   // Validates that startTime < endTime and no APPROVED doctor in the same branch
@@ -256,6 +296,7 @@ export class DirectoryService {
     const scheduleStartTime =
       dto.scheduleStartTime ?? doctor.scheduleStartTime;
     const scheduleEndTime = dto.scheduleEndTime ?? doctor.scheduleEndTime;
+    const roomNumber = dto.roomNumber?.trim() || doctor.roomNumber;
 
     return this.prisma.$transaction(async (tx) => {
       await tx.timeSlot.deleteMany({
@@ -270,7 +311,7 @@ export class DirectoryService {
         data: {
           branchId: dto.branchId,
           specialization,
-          roomNumber: null,
+          roomNumber,
           scheduleStartTime,
           scheduleEndTime,
           approvalStatus: DoctorApprovalStatus.PENDING,
@@ -290,6 +331,7 @@ export class DirectoryService {
             status: updated.approvalStatus,
             scheduleStartTime,
             scheduleEndTime,
+            roomNumber,
           },
         },
       });
@@ -453,7 +495,7 @@ export class DirectoryService {
   }
 
   private async createTodaySlots(
-    tx: Prisma.TransactionClient,
+    tx: Prisma.TransactionClient | PrismaService,
     doctorId: string,
     branchId: string,
     durationMinutes: number,

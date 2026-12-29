@@ -20,6 +20,7 @@ import { JwtUser } from '../auth/jwt-user.interface';
 import { AppointmentsService } from './appointments.service';
 import { BookAppointmentDto } from './dto/book-appointment.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
+import { RescheduleAppointmentDto } from './dto/reschedule-appointment.dto';
 
 @ApiTags('Appointments')
 @Controller('appointments')
@@ -42,6 +43,18 @@ export class AppointmentsController {
   @Roles(Role.PATIENT)
   getMyAppointments(@Req() req: { user: JwtUser }) {
     return this.appointmentsService.getMyAppointments(req.user.id);
+  }
+
+  @Patch(':id/reschedule')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.PATIENT)
+  reschedule(
+    @Param('id') id: string,
+    @Body() dto: RescheduleAppointmentDto,
+    @Req() req: { user: JwtUser },
+  ) {
+    return this.appointmentsService.reschedule(id, req.user.id, dto);
   }
 
   // Owner: all appointments. Doctor: only their own.

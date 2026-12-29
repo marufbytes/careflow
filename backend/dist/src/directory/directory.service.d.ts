@@ -89,7 +89,7 @@ export declare class DirectoryService {
         userId: string;
         branchId: string | null;
     }) | null, null, import("@prisma/client/runtime/library").DefaultArgs, Prisma.PrismaClientOptions>;
-    getSlots(doctorId?: string): Prisma.PrismaPromise<{
+    getSlots(doctorId?: string): Promise<{
         id: string;
         branchId: string;
         isAvailable: boolean;

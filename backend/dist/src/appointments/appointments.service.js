@@ -100,6 +100,82 @@ let AppointmentsService = AppointmentsService_1 = class AppointmentsService {
             throw error;
         }
     }
+    async reschedule(id, patientId, dto) {
+        const result = await this.prisma.$transaction(async (tx) => {
+            const appointment = await tx.appointment.findUnique({
+                where: { id },
+                include: { slot: true },
+            });
+            if (!appointment) {
+                throw new common_1.NotFoundException('Appointment not found.');
+            }
+            if (appointment.patientId !== patientId) {
+                throw new common_1.ForbiddenException('You can only reschedule your own appointments.');
+            }
+            if (appointment.status !== client_1.AppointmentStatus.RESCHEDULE_REQUIRED) {
+                throw new common_1.ConflictException('This appointment does not need rescheduling.');
+            }
+            const newTimeSlot = await tx.timeSlot.findUnique({
+                where: { id: dto.newTimeSlotId },
+            });
+            if (!newTimeSlot) {
+                throw new common_1.NotFoundException('Time slot not found.');
+            }
+            if (!newTimeSlot.isAvailable) {
+                throw new common_1.ConflictException('This time slot is already booked.');
+            }
+            const reserved = await tx.timeSlot.updateMany({
+                where: { id: newTimeSlot.id, isAvailable: true },
+                data: { isAvailable: false },
+            });
+            if (reserved.count === 0) {
+                throw new common_1.ConflictException('This time slot is already booked.');
+            }
+            const { start, end } = (0, dhaka_day_1.getDhakaDayRange)(newTimeSlot.startTime);
+            const existingCount = await tx.appointment.count({
+                where: {
+                    id: { not: appointment.id },
+                    slot: {
+                        doctorId: newTimeSlot.doctorId,
+                        startTime: { gte: start, lt: end },
+                    },
+                },
+            });
+            const queueNumber = existingCount + 1;
+            const updated = await tx.appointment.update({
+                where: { id: appointment.id },
+                data: {
+                    slotId: newTimeSlot.id,
+                    status: client_1.AppointmentStatus.BOOKED,
+                    queueNumber,
+                    version: { increment: 1 },
+                },
+                include: appointmentInclude,
+            });
+            await tx.auditLog.create({
+                data: {
+                    actorId: patientId,
+                    action: 'APPOINTMENT_RESCHEDULED',
+                    entityType: 'Appointment',
+                    entityId: appointment.id,
+                    oldValue: {
+                        slotId: appointment.slotId,
+                        status: appointment.status,
+                        queueNumber: appointment.queueNumber,
+                    },
+                    newValue: {
+                        slotId: newTimeSlot.id,
+                        doctorId: newTimeSlot.doctorId,
+                        status: updated.status,
+                        queueNumber,
+                    },
+                },
+            });
+            return updated;
+        }, { maxWait: 10000, timeout: 15000 });
+        this.emitQueueUpdate(result.slot.doctorId);
+        return result;
+    }
     async updateStatus(id, dto, user) {
         const appointment = await this.prisma.$transaction(async (tx) => {
             const existing = await tx.appointment.findUnique({
@@ -134,10 +210,44 @@ let AppointmentsService = AppointmentsService_1 = class AppointmentsService {
                     newValue: { status: dto.status },
                 },
             });
-            return tx.appointment.findUniqueOrThrow({
+            const result = await tx.appointment.findUniqueOrThrow({
                 where: { id },
                 include: appointmentInclude,
             });
+            if (dto.status === client_1.AppointmentStatus.COMPLETED) {
+                const { start, end } = (0, dhaka_day_1.getDhakaDayRange)(new Date());
+                const waiting = await tx.appointment.findMany({
+                    where: {
+                        status: {
+                            in: [client_1.AppointmentStatus.BOOKED, client_1.AppointmentStatus.CHECKED_IN],
+                        },
+                        slot: {
+                            doctorId: existing.slot.doctorId,
+                            startTime: { gte: start, lt: end },
+                        },
+                    },
+                    orderBy: [{ queueNumber: 'asc' }, { slot: { startTime: 'asc' } }],
+                    select: { patientId: true },
+                });
+                if (waiting?.length > 0) {
+                    const doctorName = result.slot?.doctor?.user?.fullName ?? 'your doctor';
+                    const rawRoom = result.slot?.doctor?.roomNumber?.trim();
+                    const roomLabel = rawRoom
+                        ? rawRoom.toLowerCase().startsWith('room')
+                            ? rawRoom
+                            : `Room ${rawRoom}`
+                        : 'assigned room';
+                    await tx.notification.createMany({
+                        data: waiting.map((appt, index) => ({
+                            userId: appt.patientId,
+                            message: index === 0
+                                ? `It's your turn now! Please proceed to ${doctorName} (${roomLabel}).`
+                                : `Queue update: ${index} patient(s) ahead of you for ${doctorName}.`,
+                        })),
+                    });
+                }
+            }
+            return result;
         });
         this.emitQueueUpdate(appointment.slot.doctorId);
         return appointment;
@@ -236,7 +346,7 @@ let AppointmentsService = AppointmentsService_1 = class AppointmentsService {
         }));
         return {
             doctorId,
-            nowServing: current ? current.queueNumber : null,
+            nowServing: current?.queueNumber ?? waiting[0]?.queueNumber ?? null,
             waiting,
             waitingCount: waiting.length,
             updatedAt: new Date().toISOString(),
